@@ -1,0 +1,85 @@
+"""Demographic parity, equal opportunity and equalized odds gaps.
+
+Gaps are fractions (0.10 = 10 percentage points). If any group's required metric
+is not estimable the whole gap is not estimable: groups are never skipped and
+missing values are never replaced by zero.
+"""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+from modules.metrics import METRIC_LABELS, Metrics
+
+MIN_GROUPS_REASON = "At least two comparison groups are required for a between-group gap."
+
+
+@dataclass(frozen=True)
+class GapResult:
+    """One between-group gap. value is None when not estimable (see reason)."""
+
+    name: str
+    metric: str  # Metrics attribute the gap is based on
+    value: float | None
+    reason: str | None = None
+    high_group: str | None = None
+    high_value: float | None = None
+    low_group: str | None = None
+    low_value: float | None = None
+
+
+@dataclass(frozen=True)
+class FairnessResult:
+    """All gaps for one audit."""
+
+    n_groups: int
+    demographic_parity: GapResult
+    equal_opportunity: GapResult
+    fpr_gap: GapResult
+    equalized_odds: GapResult
+    equalized_odds_driver: str | None  # which component set the equalized odds gap
+
+
+def compute_gap(name: str, metric: str, groups: dict[str, Metrics]) -> GapResult:
+    """max(metric) - min(metric) across groups, or not estimable with a reason."""
+    if len(groups) < 2:
+        return GapResult(name, metric, None, MIN_GROUPS_REASON)
+
+    label = METRIC_LABELS[metric]
+    unavailable = [
+        f"{group} ({m.reasons.get(metric, 'value unavailable').rstrip('.')})"
+        for group, m in groups.items()
+        if getattr(m, metric) is None
+    ]
+    if unavailable:
+        return GapResult(name, metric, None, f"{label} is not estimable for: " + "; ".join(unavailable) + ".")
+
+    values = {g: getattr(m, metric) for g, m in groups.items()}
+    high = max(values, key=lambda g: values[g])
+    low = min(values, key=lambda g: values[g])
+    return GapResult(
+        name, metric, values[high] - values[low],
+        high_group=high, high_value=values[high], low_group=low, low_value=values[low],
+    )
+
+
+def compute_fairness(groups: dict[str, Metrics]) -> FairnessResult:
+    """Compute the three requested gaps (plus the false-positive-rate component)."""
+    dp = compute_gap("Demographic parity gap", "selection_rate", groups)
+    eo = compute_gap("Equal opportunity gap", "sensitivity", groups)
+    fpr = compute_gap("False-positive-rate gap", "fpr", groups)
+
+    if eo.value is not None and fpr.value is not None:
+        value = max(eo.value, fpr.value)
+        if math.isclose(eo.value, fpr.value, rel_tol=0.0, abs_tol=1e-9):
+            driver = "tie"
+        else:
+            driver = "sensitivity gap" if eo.value > fpr.value else "false-positive-rate gap"
+        eodds = GapResult("Equalized odds gap", "equalized_odds", value)
+    else:
+        parts = [g.reason for g in (eo, fpr) if g.value is None and g.reason]
+        reason = "Requires both the sensitivity gap and the false-positive-rate gap. " + " ".join(parts)
+        eodds = GapResult("Equalized odds gap", "equalized_odds", None, reason)
+        driver = None
+
+    return FairnessResult(len(groups), dp, eo, fpr, eodds, driver)

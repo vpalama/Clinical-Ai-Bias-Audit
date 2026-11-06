@@ -1,0 +1,280 @@
+"""ReportLab PDF audit report built only from a completed AuditResult."""
+from __future__ import annotations
+
+import io
+from pathlib import Path
+from xml.sax.saxutils import escape
+
+import matplotlib
+from reportlab.lib import colors
+from reportlab.lib.enums import TA_LEFT
+from reportlab.lib.pagesizes import LETTER
+from reportlab.lib.styles import ParagraphStyle
+from reportlab.lib.units import inch
+from reportlab.lib.utils import ImageReader
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.platypus import (
+    Image, KeepTogether, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle,
+)
+
+import config
+from modules.audit_engine import AuditResult
+from modules.formatting import fmt_int, fmt_pct, fmt_pp, fmt_threshold
+from modules.visualizations import CHART_METRICS, metric_chart_png
+
+NAVY = colors.HexColor(config.COLOR_NAVY)
+TEAL = colors.HexColor(config.COLOR_TEAL)
+TINT = colors.HexColor(config.COLOR_TEAL_TINT)
+BORDER = colors.HexColor(config.COLOR_BORDER)
+MUTED = colors.HexColor(config.COLOR_MUTED)
+
+_FONTS_READY = False
+
+
+def _register_fonts() -> None:
+    """Use DejaVu (shipped with matplotlib) so symbols like >= and en-dashes render."""
+    global _FONTS_READY
+    if _FONTS_READY:
+        return
+    fonts = Path(matplotlib.get_data_path()) / "fonts" / "ttf"
+    pdfmetrics.registerFont(TTFont("DV", str(fonts / "DejaVuSans.ttf")))
+    pdfmetrics.registerFont(TTFont("DV-Bold", str(fonts / "DejaVuSans-Bold.ttf")))
+    pdfmetrics.registerFont(TTFont("DV-Italic", str(fonts / "DejaVuSans-Oblique.ttf")))
+    pdfmetrics.registerFont(TTFont("DV-Mono", str(fonts / "DejaVuSansMono.ttf")))
+    pdfmetrics.registerFontFamily("DV", normal="DV", bold="DV-Bold", italic="DV-Italic", boldItalic="DV-Bold")
+    _FONTS_READY = True
+
+
+def _styles() -> dict[str, ParagraphStyle]:
+    base = dict(fontName="DV", textColor=NAVY, alignment=TA_LEFT)
+    return {
+        "title": ParagraphStyle("title", fontSize=20, leading=25, fontName="DV-Bold", textColor=NAVY),
+        "subtitle": ParagraphStyle("subtitle", fontSize=10, leading=14, fontName="DV", textColor=MUTED),
+        "h1": ParagraphStyle("h1", fontSize=12.5, leading=16, fontName="DV-Bold", textColor=NAVY,
+                             spaceBefore=12, spaceAfter=5, keepWithNext=1),
+        "body": ParagraphStyle("body", fontSize=9, leading=13, spaceAfter=4, **base),
+        "small": ParagraphStyle("small", fontSize=7.5, leading=10, **base),
+        "cell": ParagraphStyle("cell", fontSize=8, leading=10.5, **base),
+        "cellb": ParagraphStyle("cellb", fontSize=8, leading=10.5, fontName="DV-Bold", textColor=NAVY),
+        "head": ParagraphStyle("head", fontSize=7.8, leading=10, fontName="DV-Bold", textColor=colors.white),
+        "mono": ParagraphStyle("mono", fontSize=6.8, leading=9, fontName="DV-Mono", textColor=NAVY),
+        "bullet": ParagraphStyle("bullet", fontSize=9, leading=13, leftIndent=12, bulletIndent=2,
+                                 spaceAfter=3, **base),
+        "warn": ParagraphStyle("warn", fontSize=8.5, leading=12, fontName="DV-Bold",
+                               textColor=colors.HexColor(config.COLOR_WARNING_TEXT)),
+    }
+
+
+def _p(text: str, style: ParagraphStyle) -> Paragraph:
+    return Paragraph(escape(str(text).replace("`", "")), style)
+
+
+def _table(rows: list[list], widths: list[float], st: dict, header: bool = True) -> Table:
+    data = []
+    for r_i, row in enumerate(rows):
+        data.append([
+            c if not isinstance(c, str)
+            else _p(c, st["head"] if header and r_i == 0 else st["cell"])
+            for c in row
+        ])
+    t = Table(data, colWidths=widths, repeatRows=1 if header else 0)
+    style = [
+        ("GRID", (0, 0), (-1, -1), 0.4, BORDER),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("TOPPADDING", (0, 0), (-1, -1), 3.5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 3.5),
+        ("LEFTPADDING", (0, 0), (-1, -1), 5),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+    ]
+    if header:
+        style.append(("BACKGROUND", (0, 0), (-1, 0), NAVY))
+        style += [("BACKGROUND", (0, i), (-1, i), TINT) for i in range(2, len(data), 2)]
+    t.setStyle(TableStyle(style))
+    return t
+
+
+def _footer(result: AuditResult):
+    def draw(canvas, doc):
+        canvas.saveState()
+        canvas.setFont("DV", 7)
+        canvas.setFillColor(MUTED)
+        canvas.setStrokeColor(BORDER)
+        canvas.line(0.75 * inch, 0.62 * inch, LETTER[0] - 0.75 * inch, 0.62 * inch)
+        canvas.drawString(
+            0.75 * inch, 0.45 * inch,
+            f"{config.APP_NAME} \u2014 v{result.app_version} \u2022 {config.FOOTER_TEXT}",
+        )
+        canvas.drawRightString(LETTER[0] - 0.75 * inch, 0.45 * inch, f"Page {doc.page}")
+        canvas.restoreState()
+    return draw
+
+
+def _chart(png: bytes, width: float) -> Image:
+    w, h = ImageReader(io.BytesIO(png)).getSize()
+    return Image(io.BytesIO(png), width=width, height=width * h / w)
+
+
+def build_pdf(result: AuditResult) -> bytes:
+    """Build the PDF for one completed audit. Contains no values from any other audit."""
+    _register_fonts()
+    st = _styles()
+    s = result.settings
+    width = LETTER[0] - 1.5 * inch
+    story: list = []
+
+    # 1-2. Title and disclaimer
+    story += [
+        _p("Clinical AI Bias Audit \u2014 Audit Report", st["title"]),
+        _p("Research prototype \u2022 " + config.APP_TAGLINE, st["subtitle"]),
+        Spacer(1, 8),
+    ]
+    banner = Table(
+        [[_p("SYNTHETIC DATA ONLY. This report is a research demonstration. It is not a clinical "
+             "tool, not a diagnosis, not a validated fairness assessment, and makes no HIPAA, FDA "
+             "or other regulatory compliance claim.", st["warn"])]],
+        colWidths=[width],
+    )
+    banner.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor(config.COLOR_WARNING_BG)),
+        ("BOX", (0, 0), (-1, -1), 0.6, colors.HexColor("#e0b84a")),
+        ("TOPPADDING", (0, 0), (-1, -1), 6), ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+        ("LEFTPADDING", (0, 0), (-1, -1), 8), ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+    ]))
+    story += [banner]
+
+    # 3-10. Audit details
+    story.append(_p("Audit details", st["h1"]))
+    details = [
+        ["Item", "Value"],
+        ["Dataset filename", result.dataset_filename],
+        ["Dataset SHA-256", Paragraph(escape(result.dataset_sha256), st["mono"])],
+        ["Application version", result.app_version],
+        ["Analysis date and time", result.analysed_at],
+        ["Audit ID", result.audit_id],
+        ["Selected comparison", f"{s.comparison_label} (column: {s.comparison_key})"],
+        ["Prediction threshold", f"{fmt_threshold(s.threshold)} (predicted positive if score \u2265 threshold)"],
+        ["Records loaded", fmt_int(result.n_loaded)],
+        ["Records analysed", fmt_int(result.n_eligible)],
+        ["Records excluded (unique)", fmt_int(result.n_excluded)],
+    ]
+    story.append(_table(details, [1.9 * inch, width - 1.9 * inch], st))
+
+    # 8. Group definitions
+    story.append(_p("Group definitions", st["h1"]))
+    rows = [["Category", "Records loaded", "Records analysed (N)"]]
+    for g in result.groups:
+        rows.append([g.display_name, fmt_int(g.n_loaded), fmt_int(g.metrics.n)])
+    story.append(_table(rows, [2.6 * inch, 2.0 * inch, width - 4.6 * inch], st))
+    if s.comparison_key == "group":
+        story += [Spacer(1, 4), _p(config.ARTIFICIAL_GROUP_NOTE, st["body"])]
+    if result.age_band_definitions:
+        story += [Spacer(1, 4), _p("Age-band boundaries (non-overlapping, lower bound inclusive):", st["body"])]
+        story += [Paragraph(escape(d), st["bullet"], bulletText="\u2022") for d in result.age_band_definitions]
+
+    # 11. Exclusions
+    story.append(_p("Record exclusions", st["h1"]))
+    rows = [["Reason", "Records"]] + [[k, fmt_int(v)] for k, v in result.reason_counts.items()]
+    story.append(_table(rows, [4.4 * inch, width - 4.4 * inch], st))
+    story += [
+        Spacer(1, 4),
+        _p(f"Unique excluded records: {fmt_int(result.n_excluded)} of {fmt_int(result.n_loaded)}. "
+           "Counts by reason can overlap because one record may have several problems, so they "
+           "can add up to more than the unique total. Excluded records were not removed from the "
+           "original data.", st["body"]),
+    ]
+
+    # 12. Overall performance
+    o = result.overall
+    story.append(_p("Overall performance", st["h1"]))
+    rows = [["Metric", "Value", "Counts"],
+            ["Accuracy", fmt_pct(o.accuracy), f"TP {o.tp:,} \u2022 FP {o.fp:,} \u2022 TN {o.tn:,} \u2022 FN {o.fn:,}"],
+            ["Sensitivity", fmt_pct(o.sensitivity), f"Actual positives {o.positives:,}"],
+            ["Specificity", fmt_pct(o.specificity), f"Actual negatives {o.negatives:,}"],
+            ["False-positive rate", fmt_pct(o.fpr), ""],
+            ["False-negative rate", fmt_pct(o.fnr), ""],
+            ["Selection rate", fmt_pct(o.selection_rate), f"Predicted positives {o.predicted_positive:,}"],
+            ["Precision", fmt_pct(o.precision), ""],
+            ["F1 score", fmt_pct(o.f1), ""]]
+    story.append(_table(rows, [1.9 * inch, 1.3 * inch, width - 3.2 * inch], st))
+    notes = [f"{k}: {v}" for k, v in o.reasons.items()]
+    if notes:
+        story += [Spacer(1, 3), _p("Not estimable \u2014 " + " ".join(notes), st["small"])]
+
+    # 13. Subgroup table
+    story.append(_p("Subgroup performance", st["h1"]))
+    head = ["Group", "N", "Actual +", "Actual \u2212", "Accuracy", "Sens.", "Spec.", "FPR", "FNR", "Selection"]
+    rows = [head]
+    for g in result.groups:
+        m = g.metrics
+        rows.append([g.display_name, f"{m.n:,}", f"{m.positives:,}", f"{m.negatives:,}",
+                     fmt_pct(m.accuracy), fmt_pct(m.sensitivity), fmt_pct(m.specificity),
+                     fmt_pct(m.fpr), fmt_pct(m.fnr), fmt_pct(m.selection_rate)])
+    cw = [1.05, 0.5, 0.6, 0.6, 0.7, 0.7, 0.7, 0.7, 0.7, 0.75]
+    scale = width / (sum(cw) * inch)
+    story.append(_table(rows, [c * inch * scale for c in cw], st))
+    story += [Spacer(1, 3), _p("N is the number of records used for that group's calculations (eligible "
+                               "records only), not the original group size. FPR = false-positive rate; "
+                               "FNR = false-negative rate.", st["small"])]
+
+    # 14. Fairness gaps
+    fr = result.fairness
+    story.append(_p("Fairness gaps (percentage points)", st["h1"]))
+    rows = [["Gap", "Value", "Detail"]]
+    for gap, noun in ((fr.demographic_parity, "selection rate"), (fr.equal_opportunity, "sensitivity"),
+                      (fr.fpr_gap, "false-positive rate")):
+        detail = (gap.reason or "") if gap.value is None else (
+            f"{noun}: highest {gap.high_group} {fmt_pct(gap.high_value)}, "
+            f"lowest {gap.low_group} {fmt_pct(gap.low_value)}")
+        rows.append([gap.name, fmt_pp(gap.value), detail])
+    eo = fr.equalized_odds
+    rows.append([eo.name, fmt_pp(eo.value),
+                 eo.reason if eo.value is None else
+                 "Larger of the sensitivity gap and the false-positive-rate gap"
+                 + (f" (set by the {fr.equalized_odds_driver})." if fr.equalized_odds_driver not in (None, "tie") else ".")])
+    story.append(_table(rows, [1.8 * inch, 1.0 * inch, width - 2.8 * inch], st))
+    story += [Spacer(1, 3), _p("pp = percentage points (a difference between two percentages), not percent change.", st["small"])]
+
+    # 15. Charts
+    story.append(PageBreak())
+    story.append(_p("Charts", st["h1"]))
+    for metric, title in CHART_METRICS.items():
+        png = metric_chart_png(result.groups, metric, title)
+        story += [KeepTogether([_chart(png, width * 0.92)]), Spacer(1, 6)]
+
+    # 16. Findings
+    story.append(_p("Findings summary", st["h1"]))
+    story += [_p(t, st["body"]) for t in result.findings]
+    story.append(_p(config.REVIEW_WARNING, st["warn"]))
+
+    # 17. Definitions
+    story.append(_p("Metric definitions", st["h1"]))
+    story.append(_table([["Metric", "Definition"]] + [[a, b] for a, b in config.METRIC_DEFINITIONS],
+                        [1.9 * inch, width - 1.9 * inch], st))
+    story.append(Spacer(1, 6))
+    story.append(_table([["Fairness metric", "What it measures"]] + [[a, b] for a, b in config.FAIRNESS_DEFINITIONS],
+                        [1.9 * inch, width - 1.9 * inch], st))
+    story += [Spacer(1, 4), _p(config.FAIRNESS_CAVEAT, st["body"])]
+
+    # 18. Data-quality warnings
+    story.append(_p("Data-quality warnings", st["h1"]))
+    warns = result.data_quality_warnings + result.small_group_flags
+    if warns:
+        story += [Paragraph(escape(w.replace("`", "")), st["bullet"], bulletText="\u2022") for w in warns]
+    else:
+        story.append(_p("No data-quality warnings were raised for this dataset and comparison.", st["body"]))
+
+    # 19. Limitations
+    story.append(_p("Research limitations", st["h1"]))
+    story += [Paragraph(escape(x), st["bullet"], bulletText="\u2022") for x in result.limitations]
+
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(
+        buf, pagesize=LETTER, leftMargin=0.75 * inch, rightMargin=0.75 * inch,
+        topMargin=0.7 * inch, bottomMargin=0.85 * inch,
+        title=f"{config.APP_NAME} \u2014 Audit Report", author=config.APP_NAME,
+        subject="Synthetic data research demonstration",
+    )
+    footer = _footer(result)
+    doc.build(story, onFirstPage=footer, onLaterPages=footer)
+    return buf.getvalue()

@@ -1,0 +1,80 @@
+"""PDF report tests."""
+from __future__ import annotations
+
+import io
+import re
+
+import pytest
+from pypdf import PdfReader
+
+from modules.audit_engine import AuditSettings, run_audit
+from modules.data_loader import load_csv_bytes
+from modules.formatting import fmt_pp
+from modules.report_generator import build_pdf
+from modules.validation import validate
+
+
+def _text(pdf: bytes) -> str:
+    reader = PdfReader(io.BytesIO(pdf))
+    return "\n".join(p.extract_text() for p in reader.pages)
+
+
+def _norm(s: str) -> str:
+    return re.sub(r"\s+", "", s)
+
+
+@pytest.fixture(scope="module")
+def result(sample_dataset, sample_validation):
+    return run_audit(sample_dataset, sample_validation, AuditSettings.create("Artificial group", 0.5))
+
+
+def test_pdf_opens_and_has_charts(result):
+    pdf = build_pdf(result)
+    assert pdf.startswith(b"%PDF")
+    reader = PdfReader(io.BytesIO(pdf))
+    assert len(reader.pages) >= 3
+    assert sum(len(p.images) for p in reader.pages) >= 3  # three chart images
+
+
+def test_pdf_contains_all_required_metadata(result):
+    text = _text(build_pdf(result))
+    flat = _norm(text)
+    assert result.dataset_sha256 in flat
+    for needle in ("simulated_patients.csv", "Synthetic", result.app_version, result.analysed_at,
+                   "Artificial group", "0.50", "Group A", "Group B", "artificial demonstration categories",
+                   "Records loaded", "Records analysed", "Unique excluded", "Overall performance",
+                   "Subgroup performance", "Demographic parity gap", "Equal opportunity gap",
+                   "Equalized odds gap", "Findings summary", "Metric definitions",
+                   "Data-quality warnings", "Research limitations", result.audit_id):
+        assert _norm(needle) in flat, needle
+
+
+def test_pdf_reflects_exact_audit_values(result):
+    text = _text(build_pdf(result))
+    assert fmt_pp(result.fairness.equal_opportunity.value) in text
+    assert fmt_pp(result.fairness.demographic_parity.value) in text
+    assert fmt_pp(result.fairness.equalized_odds.value) in text
+
+
+def test_pdf_differs_by_settings_and_never_mixes_audits(sample_dataset, sample_validation, result):
+    other = run_audit(sample_dataset, sample_validation, AuditSettings.create("Sex", 0.30))
+    t1, t2 = _text(build_pdf(result)), _text(build_pdf(other))
+    assert "0.30" in t2 and "Female" in t2 and "Male" in t2
+    assert "0.30" not in t1 and "Female" not in t1
+    assert result.audit_id not in t2
+
+
+def test_age_report_lists_boundaries(sample_dataset, sample_validation):
+    r = run_audit(sample_dataset, sample_validation, AuditSettings.create("Age bands", 0.5, (30, 50)))
+    text = _text(build_pdf(r))
+    assert "Age-band boundaries" in text and "<30" in text and "50+" in text
+
+
+def test_pdf_handles_not_estimable_groups():
+    import pandas as pd
+    df = pd.DataFrame({"patient_id": ["a", "b"], "group": ["Group A", "Group B"], "sex": ["F", "M"],
+                       "age": [30, 40], "severity": [0, 0], "label": [0, 0], "score": [0.2, 0.9]})
+    ds = load_csv_bytes(df.to_csv(index=False).encode(), "tiny.csv")
+    r = run_audit(ds, validate(ds.df), AuditSettings.create("Artificial group", 0.5))
+    text = _text(build_pdf(r))
+    assert "Not estimable" in text
