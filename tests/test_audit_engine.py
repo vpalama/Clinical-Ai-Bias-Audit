@@ -176,4 +176,7 @@ def test_findings_are_dynamic_not_canned(small_df):
     assert text1 != text2
     assert "threshold 0.50" in text1 and "threshold 0.10" in text2
     assert "in this example" not in text1 and "does not establish clinical bias" not in text1
-    assert "should not be used for clinical decision-making" in text1
+    assert [finding.split("\n", 1)[0] for finding in r1.findings] == [
+        "Audit Summary", "Overall Model Performance", "Key Group Differences"
+    ]
+    assert "Limitations\n" not in text1

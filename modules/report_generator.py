@@ -167,7 +167,39 @@ def build_pdf(result: AuditResult) -> bytes:
     ]
     story.append(_table(details, [1.9 * inch, width - 1.9 * inch], st))
 
-    # 8. Group definitions
+    # 12. Overall performance
+    o = result.overall
+    story.append(_p("Overall performance", st["h1"]))
+    rows = [["Metric", "Value"],
+            ["Accuracy", fmt_pct(o.accuracy)],
+            ["Sensitivity", fmt_pct(o.sensitivity)],
+            ["Specificity", fmt_pct(o.specificity)],
+            ["False-positive rate", fmt_pct(o.fpr)],
+            ["False-negative rate", fmt_pct(o.fnr)],
+            ["Selection rate", fmt_pct(o.selection_rate)],
+            ["Precision", fmt_pct(o.precision)],
+            ["F1 score", fmt_pct(o.f1)]]
+    story.append(_table(rows, [3.1 * inch, width - 3.1 * inch], st))
+    notes = [f"{k}: {v}" for k, v in o.reasons.items()]
+    if notes:
+        story += [Spacer(1, 3), _p("Not estimable \u2014 " + " ".join(notes), st["small"])]
+
+    story.append(_p("Overall Classification Counts", st["h1"]))
+    count_rows = [
+        ["Measure", "Value", "Definition"],
+        ["TP", fmt_int(o.tp), "Actual positive, predicted positive"],
+        ["FP", fmt_int(o.fp), "Actual negative, predicted positive"],
+        ["TN", fmt_int(o.tn), "Actual negative, predicted negative"],
+        ["FN", fmt_int(o.fn), "Actual positive, predicted negative"],
+    ]
+    story.append(_table(count_rows, [.9 * inch, 1.0 * inch, width - 1.9 * inch], st))
+    story.append(_p(
+        f"Supporting totals: actual positives {fmt_int(o.positives)}, actual negatives "
+        f"{fmt_int(o.negatives)}, predicted positives {fmt_int(o.predicted_positive)}.", st["small"],
+    ))
+
+    # Group definitions and exclusions follow page-one overall performance so its
+    # classification counts remain together with the eight overall metrics.
     story.append(_p("Group definitions", st["h1"]))
     rows = [["Category", "Records loaded", "Records analysed (N)"]]
     for g in result.groups:
@@ -179,7 +211,6 @@ def build_pdf(result: AuditResult) -> bytes:
         story += [Spacer(1, 4), _p("Age-band boundaries (non-overlapping, lower bound inclusive):", st["body"])]
         story += [Paragraph(escape(d), st["bullet"], bulletText="\u2022") for d in result.age_band_definitions]
 
-    # 11. Exclusions
     story.append(_p("Record exclusions", st["h1"]))
     if result.n_excluded == 0:
         story.append(_p(
@@ -192,23 +223,6 @@ def build_pdf(result: AuditResult) -> bytes:
         story.append(_p(f"Unique excluded records: {fmt_int(result.n_excluded)} of {fmt_int(result.n_loaded)}. "
                         "Counts by reason can overlap because one record may have several problems; excluded records "
                         "were not removed from the original data.", st["body"]))
-
-    # 12. Overall performance
-    o = result.overall
-    story.append(_p("Overall performance", st["h1"]))
-    rows = [["Metric", "Value", "Counts"],
-            ["Accuracy", fmt_pct(o.accuracy), f"TP {o.tp:,} \u2022 FP {o.fp:,} \u2022 TN {o.tn:,} \u2022 FN {o.fn:,}"],
-            ["Sensitivity", fmt_pct(o.sensitivity), f"Actual positives {o.positives:,}"],
-            ["Specificity", fmt_pct(o.specificity), f"Actual negatives {o.negatives:,}"],
-            ["False-positive rate", fmt_pct(o.fpr), ""],
-            ["False-negative rate", fmt_pct(o.fnr), ""],
-            ["Selection rate", fmt_pct(o.selection_rate), f"Predicted positives {o.predicted_positive:,}"],
-            ["Precision", fmt_pct(o.precision), ""],
-            ["F1 score", fmt_pct(o.f1), ""]]
-    story.append(_table(rows, [1.9 * inch, 1.3 * inch, width - 3.2 * inch], st))
-    notes = [f"{k}: {v}" for k, v in o.reasons.items()]
-    if notes:
-        story += [Spacer(1, 3), _p("Not estimable \u2014 " + " ".join(notes), st["small"])]
 
     # 13. Subgroup table
     story.append(_p("Subgroup performance", st["h1"]))

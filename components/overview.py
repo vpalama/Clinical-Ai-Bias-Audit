@@ -25,7 +25,7 @@ def render() -> None:
 
     # --- A. Upload -----------------------------------------------------------
     with st.container(border=True):
-        card_title("Load your synthetic dataset")
+        card_title("Upload Dataset (CSV)")
         uploaded = st.file_uploader(
             "Upload CSV", type=["csv"], key="uploader", label_visibility="collapsed"
         )

@@ -37,7 +37,7 @@ def build_findings(
     n_excluded: int, reason_counts: dict[str, int], overall: Metrics,
     groups: list, fairness: FairnessResult,
 ) -> list[str]:
-    """Return four dynamically generated interpretation sections."""
+    """Return three dynamically generated findings sections."""
     summary = (
         f"{fmt_int(n_loaded)} synthetic records, {comparison_label}, threshold "
         f"{fmt_threshold(threshold)} (positive when score \u2265 threshold); "
@@ -75,13 +75,8 @@ def build_findings(
     if fairness.demographic_parity.value is not None:
         key_differences += f" Demographic parity gap: {fmt_pp(fairness.demographic_parity.value)}."
 
-    limitations = (
-        "Findings are based on synthetic demonstration data and have not been clinically validated. "
-        "They should not be used for clinical decision-making."
-    )
     return [
         f"Audit Summary\n{summary}",
         f"Overall Model Performance\n{performance}",
         f"Key Group Differences\n{key_differences}",
-        f"Limitations\n{limitations}",
     ]
