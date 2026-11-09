@@ -13,16 +13,16 @@ from components.bias_audit import _error_table, _subgroup_table, fairness_cards
 from components.styles import bullet_list, card_title, config_banner, interpretation_sections, note, page_title, section_title
 from modules.audit_engine import AuditResult
 from modules.formatting import fmt_int, fmt_threshold
-from modules.report_generator import build_pdf
+from modules.report_generator import PDF_LAYOUT_VERSION, build_pdf
 
 
 def _pdf_bytes(result: AuditResult) -> bytes:
     cache = st.session_state.pdf_cache
-    if cache and cache[0] == result.audit_id:
-        return cache[1]
+    if cache and cache[:2] == (result.audit_id, PDF_LAYOUT_VERSION):
+        return cache[2]
     with st.spinner("Building PDF\u2026"):
         data = build_pdf(result)
-    st.session_state.pdf_cache = (result.audit_id, data)
+    st.session_state.pdf_cache = (result.audit_id, PDF_LAYOUT_VERSION, data)
     return data
 
 

@@ -29,6 +29,10 @@ TINT = colors.HexColor(config.COLOR_TEAL_TINT)
 BORDER = colors.HexColor(config.COLOR_BORDER)
 MUTED = colors.HexColor(config.COLOR_MUTED)
 
+# Bump when pagination or visual styling changes so the report tab invalidates
+# previously generated PDFs for the same audit.
+PDF_LAYOUT_VERSION = 2
+
 _FONTS_READY = False
 
 
@@ -52,8 +56,8 @@ def _styles() -> dict[str, ParagraphStyle]:
         "title": ParagraphStyle("title", fontSize=20, leading=25, fontName="DV-Bold", textColor=NAVY),
         "subtitle": ParagraphStyle("subtitle", fontSize=10, leading=14, fontName="DV", textColor=MUTED),
         "h1": ParagraphStyle("h1", fontSize=12.5, leading=16, fontName="DV-Bold", textColor=NAVY,
-                             spaceBefore=12, spaceAfter=5, keepWithNext=1),
-        "body": ParagraphStyle("body", fontSize=9, leading=13, spaceAfter=4, **base),
+                             spaceBefore=9, spaceAfter=3, keepWithNext=1),
+        "body": ParagraphStyle("body", fontSize=9, leading=13, spaceAfter=3, **base),
         "small": ParagraphStyle("small", fontSize=7.5, leading=10, **base),
         "cell": ParagraphStyle("cell", fontSize=8, leading=10.5, **base),
         "cellb": ParagraphStyle("cellb", fontSize=8, leading=10.5, fontName="DV-Bold", textColor=NAVY),
@@ -89,8 +93,8 @@ def _table(rows: list[list], widths: list[float], st: dict, header: bool = True)
     style = [
         ("GRID", (0, 0), (-1, -1), 0.4, BORDER),
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("TOPPADDING", (0, 0), (-1, -1), 3.5),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 3.5),
+        ("TOPPADDING", (0, 0), (-1, -1), 3),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
         ("LEFTPADDING", (0, 0), (-1, -1), 5),
         ("RIGHTPADDING", (0, 0), (-1, -1), 5),
     ]
@@ -272,10 +276,14 @@ def build_pdf(result: AuditResult) -> bytes:
 
     # 15. Charts
     story.append(PageBreak())
-    story.append(_p("Charts", st["h1"]))
-    for metric, title in CHART_METRICS.items():
+    chart_items = iter(CHART_METRICS.items())
+    first_metric, first_title = next(chart_items)
+    first_chart = _chart(metric_chart_png(result.groups, first_metric, first_title), width * 0.84)
+    story.append(KeepTogether([_p("Charts", st["h1"]), first_chart]))
+    story.append(Spacer(1, 3))
+    for metric, title in chart_items:
         png = metric_chart_png(result.groups, metric, title)
-        story += [KeepTogether([_chart(png, width * 0.92)]), Spacer(1, 6)]
+        story += [KeepTogether([_chart(png, width * 0.84)]), Spacer(1, 3)]
 
     # 16. Findings
     story.append(KeepTogether([_p("Findings summary", st["h1"])] + [_finding_p(t, st["body"]) for t in result.findings]))

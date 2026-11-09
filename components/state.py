@@ -19,7 +19,7 @@ def init_state() -> None:
         "validation": None,     # ValidationReport
         "load_error": None,     # str | None
         "audit_result": None,   # AuditResult | None
-        "pdf_cache": None,      # (audit_id, bytes) | None
+        "pdf_cache": None,      # (audit_id, layout_version, bytes) | None
         "age_starts_text": ", ".join(str(a) for a in config.DEFAULT_AGE_BAND_STARTS),
         "ctl_comparison": _COMPARISON_LABELS[0],
         "ctl_threshold": config.DEFAULT_THRESHOLD,
