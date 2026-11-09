@@ -1,56 +1,98 @@
-# Clinical AI Bias Audit — Research Prototype
+# Clinical AI Bias Audit
 
-A Streamlit dashboard that shows how a clinical AI prediction score performs across
-demographic groups. **Synthetic data only — not for clinical decisions.** This is a
-research proof of concept: not a diagnosis system, not a validated fairness assessment,
-and it makes no HIPAA, FDA or other regulatory compliance claim.
+A Streamlit research prototype for exploring how binary prediction scores perform across demographic groups. It validates an uploaded patient-style CSV, calculates overall and subgroup metrics, compares fairness gaps, displays charts and findings, and creates a downloadable PDF report for the completed audit.
 
-## Setup (macOS / Linux / Windows)
+> **Research demonstration only.** The bundled example data is synthetic. This application is not a clinical tool, does not provide diagnoses, and is not a validated fairness assessment. Results are not clinical evidence and make no HIPAA, FDA, or other regulatory compliance claim.
 
-    python3 -m venv .venv
-    source .venv/bin/activate          # Windows: .venv\Scripts\activate
-    python -m pip install -r requirements.txt
+## What the application does
 
-## Run
+The app has three tabs:
 
-    python -m streamlit run app.py
+1. **Data Overview** — upload a CSV, inspect its columns and records, see validation and data-quality checks, and review how many records are eligible for a selected comparison.
+2. **Bias Audit** — select a comparison (artificial group, sex, or age bands), set a prediction threshold, and run the audit. The app shows overall performance, subgroup metrics, classification counts, fairness gaps, charts, and findings. Changing settings makes the previous results stale until the audit is run again.
+3. **Audit Report** — review the latest completed audit and download its PDF report, including the audit ID and dataset SHA-256 fingerprint.
 
-Open http://localhost:8501. The bundled `data/simulated_patients.csv` loads automatically;
-upload another CSV with the same columns on the Data Overview tab.
+The app starts with no dataset loaded. Upload the included `data/simulated_patients.csv` to try the synthetic example.
 
-## Test
+### CSV format
 
-    python -m pytest
+Required columns:
 
-## The three tabs
+| Column | Expected values |
+| --- | --- |
+| `label` | Actual outcome, numeric `0` or `1` |
+| `score` | Prediction score from `0` to `1` |
+| `age` | Numeric age from `0` to `120` |
+| `sex` | A non-empty category such as `F` or `M` |
+| `group` | A non-empty category; the sample uses `Group A` and `Group B` |
 
-1. **Data Overview** — upload, record/column counts, per-category counts, real validation
-   results, exclusion counts by reason (plus the unique excluded total), dataset preview.
-2. **Bias Audit** — choose comparison (artificial group, sex, age bands) and threshold, press
-   **Run audit**. Shows KPIs, three fairness gaps, three charts, subgroup table and findings.
-   If you change a setting after running, results are hidden and "Audit needs updating" is shown.
-3. **Audit Report** — summary of the latest completed audit with dataset SHA-256 fingerprint
-   and a downloadable PDF. PDF export is disabled whenever the audit is stale.
+Optional columns are `patient_id` and `severity`. The app reports missing or invalid values and excludes records only from analyses that require the affected value. For example, a missing age does not by itself exclude a record from a sex comparison.
 
-## Rules the code follows
+## Metrics and interpretation
 
-- Predicted positive when `score >= threshold` (threshold rounded to 2 decimals).
-- A metric with a zero denominator is shown as **Not estimable** (never 0%).
-- A gap is **Not estimable** if any group's required metric is; groups are never dropped.
-- Gaps are percentage points (pp): demographic parity = max − min selection rate; equal
-  opportunity = max − min sensitivity; equalized odds = larger of sensitivity gap and
-  false-positive-rate gap.
-- Records are excluded only from the comparison they affect (e.g. missing age does not
-  exclude a record from a sex comparison). The original data is never modified.
-- Ages are valid from 0 to 120. Age bands are `[start, next start)` with a visible `<first`
-  band; boundaries are editable and are printed in the PDF.
-- Group A / Group B are artificial categories, never ethnicity labels.
+- A prediction is positive when `score >= threshold`.
+- Metrics with a zero denominator are reported as **Not estimable**.
+- Demographic parity gap is the difference between the highest and lowest group selection rates.
+- Equal opportunity gap is the difference between the highest and lowest group sensitivities.
+- Equalized odds gap is the larger of the sensitivity gap and false-positive-rate gap.
+- Fairness gaps are reported in percentage points (pp), not percent change.
+- Group A and Group B are artificial demonstration categories; they are not ethnicity labels.
 
-## Project layout
+These measures describe different aspects of performance. A gap by itself does not establish bias or fairness.
 
-    app.py                    entry point
-    config.py                 constants, design tokens, fixed text
-    modules/                  loading, validation, eligibility, metrics, fairness,
-                              findings, audit engine, charts, PDF (no Streamlit code)
-    components/               sidebar, theme CSS, session state, the three tabs
-    tests/                    pytest suite (validation, metrics, fairness, engine, PDF, UI)
+## Run locally
+
+Python 3 and `pip` are required. From this directory:
+
+### macOS / Linux
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+python -m streamlit run app.py
+```
+
+### Windows PowerShell
+
+```powershell
+py -m venv .venv
+.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+python -m streamlit run app.py
+```
+
+Streamlit prints the local address in the terminal; it is usually <http://localhost:8501>. Stop the server with `Ctrl+C`.
+
+To run the automated test suite:
+
+```bash
+python -m pytest
+```
+
+## Deploy with Streamlit Community Cloud
+
+This project is a standard Streamlit app and includes pinned Python dependencies in `requirements.txt`. For the simplest deployment, make this project directory the root of a GitHub repository so `app.py`, `requirements.txt`, `config.py`, `components/`, `modules/`, and `data/` remain together. Keep the synthetic sample file in the repository if you want users to be able to upload it from the app's project files manually; it is not loaded automatically.
+
+1. Push the project to a GitHub repository.
+2. Sign in to [Streamlit Community Cloud](https://share.streamlit.io/) and connect the GitHub account that can access the repository.
+3. Choose **Create app**, then select the repository and branch.
+4. Set the app's main file path to `app.py` and deploy.
+5. Open the deployed URL and upload a CSV on the Data Overview tab.
+
+Community Cloud uses the repository's dependency file to build the environment. See the official [deployment guide](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/deploy), [dependency guide](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/app-dependencies), and [file organization guide](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/file-organization) for current instructions. Changes pushed to the connected repository can be deployed through Community Cloud.
+
+## Project structure
+
+```text
+app.py                    Streamlit entry point
+config.py                 App labels, constants, and metric definitions
+components/               UI tabs, sidebar, styles, and session state
+modules/                  Data validation, analysis, charts, and PDF generation
+data/simulated_patients.csv
+                           Synthetic example dataset
+tests/                    Automated tests
+requirements.txt          Pinned Python dependencies
+```
