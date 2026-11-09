@@ -142,6 +142,11 @@ def run_audit(
         fairness=fairness,
         age_band_definitions=describe_age_bands(tuple(starts)) if key == "age" else [],
         findings=findings,
-        data_quality_warnings=[i.message for i in validation.warnings],
+        data_quality_warnings=[i.message for i in validation.warnings] + [
+            f"No eligible records are available for the {g.display_name} "
+            f"{'age ' if key == 'age' else ''}group. Performance metrics cannot be estimated for this category. "
+            "The group is excluded from fairness-gap calculations requiring numerical estimates."
+            for g in groups if g.metrics.n == 0
+        ],
         small_group_flags=small_group_flags(groups),
     )

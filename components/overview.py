@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import pandas as pd
+import plotly.graph_objects as go
 import streamlit as st
 
 import config
@@ -34,7 +35,8 @@ def render() -> None:
         if ds is not None:
             origin = "bundled sample" if ds.source == "sample" else "uploaded file"
             st.markdown(f"\U0001F4C4 **{ds.filename}** \u2022 {origin}")
-            st.caption(f"SHA-256: `{ds.sha256}`")
+            with st.expander("Dataset Details", expanded=False):
+                st.caption(f"SHA-256: `{ds.sha256}`")
         note("Upload a CSV with the columns: " + ", ".join(config.PREVIEW_COLUMNS) + " (patient_id and severity are optional).")
 
     if st.session_state.load_error:
@@ -83,6 +85,30 @@ def render() -> None:
         with st.expander("Column types"):
             st.table(pd.DataFrame({"Column": list(val.dtypes), "Type": list(val.dtypes.values())}).set_index("Column"))
 
+    # --- Age and sex distributions -----------------------------------------------
+    d1, d2 = st.columns(2)
+    with d1, st.container(border=True):
+        card_title("Age Distribution")
+        ages = val.flags.loc[val.flags["age_ok"], "age_value"]
+        fig = go.Figure(go.Histogram(x=ages, xbins=dict(size=5), marker_color=config.COLOR_TEAL,
+                                     hovertemplate="Age %{x}: %{y} patients<extra></extra>"))
+        fig.update_layout(xaxis_title="Age", yaxis_title="Patients", bargap=0.08,
+                          paper_bgcolor="white", plot_bgcolor="white", font_color=config.COLOR_NAVY,
+                          margin=dict(l=10, r=10, t=10, b=10))
+        st.plotly_chart(fig, width="stretch", config={"displayModeBar": False}, key="age_distribution")
+    with d2, st.container(border=True):
+        card_title("Sex Distribution")
+        sex_counts = val.flags.loc[val.flags["sex_ok"], "sex_value"].value_counts()
+        labels = ["Female", "Male"]
+        values = [int(sex_counts.get("F", 0)), int(sex_counts.get("M", 0))]
+        fig = go.Figure(go.Bar(x=labels, y=values, marker_color=config.COLOR_TEAL,
+                               text=values, textposition="outside",
+                               hovertemplate="%{x}: %{y} patients<extra></extra>"))
+        fig.update_layout(xaxis_title="Sex", yaxis_title="Patients", paper_bgcolor="white",
+                          plot_bgcolor="white", font_color=config.COLOR_NAVY,
+                          margin=dict(l=10, r=10, t=10, b=10), showlegend=False)
+        st.plotly_chart(fig, width="stretch", config={"displayModeBar": False}, key="sex_distribution")
+
     # --- E. Exclusion policy -------------------------------------------------------
     with st.container(border=True):
         card_title(f"Records eligible for the {label.lower()} comparison")
@@ -90,10 +116,14 @@ def render() -> None:
         m1.metric("Records loaded", fmt_int(elig.n_loaded))
         m2.metric("Eligible for analysis", fmt_int(elig.n_eligible))
         m3.metric("Excluded (unique records)", fmt_int(elig.n_excluded))
-        reasons = pd.DataFrame(
-            [(k, fmt_int(v)) for k, v in elig.reason_counts.items()], columns=["Exclusion reason", "Records"]
-        ).set_index("Exclusion reason")
-        st.table(reasons)
+        if elig.n_excluded:
+            with st.expander("View Exclusion Details", expanded=False):
+                reasons = pd.DataFrame(
+                    [(k, fmt_int(v)) for k, v in elig.reason_counts.items()], columns=["Exclusion reason", "Records"]
+                ).set_index("Exclusion reason")
+                st.table(reasons)
+        else:
+            st.write(f"Data Quality: All {fmt_int(elig.n_loaded)} records were eligible for analysis. No records were excluded.")
         st.caption(
             "A record is used for performance metrics only if it has a valid label and score, plus a valid "
             "value for the attribute being compared. Problems with other attributes never exclude it. "
@@ -110,6 +140,20 @@ def render() -> None:
             if c in cols and pd.api.types.is_numeric_dtype(ds.df[c]):
                 colcfg[c] = st.column_config.NumberColumn(format=fmt)
         st.dataframe(ds.df[cols], hide_index=True, height=300, width="stretch", column_config=colcfg)
+
+    with st.expander("Understanding the Dataset", expanded=False):
+        st.table(pd.DataFrame(
+            [
+                ("patient_id", "Unique ID assigned to each simulated patient."),
+                ("group", "Artificial Group A or B category for comparison; not a real ethnicity label."),
+                ("sex", "Simulated sex: F (Female) or M (Male)."),
+                ("age", "Simulated age in years."),
+                ("severity", "Numerical measure of simulated patient severity."),
+                ("label", "Simulated actual outcome: 0 = negative; 1 = positive."),
+                ("score", "Model prediction score from 0 to 1; higher values are treated as stronger positive predictions at the selected threshold."),
+            ],
+            columns=["Column", "Explanation"],
+        ).set_index("Column"))
     st.markdown(f"\u2139\ufe0f *{config.ARTIFICIAL_GROUP_NOTE}*")
 
     st.button(

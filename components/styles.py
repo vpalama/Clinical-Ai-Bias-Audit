@@ -36,10 +36,6 @@ header[data-testid="stHeader"] { background: transparent; }
 .brand { font-size: 1.7rem; font-weight: 800; line-height: 1.15; margin-top: .4rem; }
 .brand-rule { width: 46px; height: 4px; border-radius: 3px; background: __BRIGHT__; margin: .9rem 0 .8rem 0; }
 .brand-sub { font-size: 1rem; opacity: .92; }
-.side-notice { margin-top: 2rem; padding: .75rem .9rem; border: 1px solid rgba(255,255,255,.35);
-  border-radius: 10px; font-size: .88rem; line-height: 1.35; background: rgba(255,255,255,.07); }
-.side-version { margin-top: .8rem; font-size: .75rem; opacity: .65; }
-
 /* Headings */
 .app-title { font-size: 2.35rem; font-weight: 800; color: __NAVY__; line-height: 1.12; margin: 0; }
 .app-tagline { font-size: 1.1rem; color: #33415c; margin: .25rem 0 1rem 0; }
@@ -49,10 +45,11 @@ header[data-testid="stHeader"] { background: transparent; }
 
 /* Tabs */
 div[data-baseweb="tab-list"] { gap: 10px; border-bottom: 2px solid __TEAL__; }
-button[data-baseweb="tab"], button[role="tab"] { background: __TABBG__; border-radius: 8px 8px 0 0;
+button[data-baseweb="tab"], button[role="tab"] { background: __TABBG__; border-radius: 8px;
   padding: .6rem 1.7rem; height: auto; }
 button[data-baseweb="tab"] p, button[role="tab"] p { font-weight: 700; font-size: 1rem; color: __NAVY__; }
-button[data-baseweb="tab"][aria-selected="true"], button[role="tab"][aria-selected="true"] { background: __TEAL__; }
+button[data-baseweb="tab"][aria-selected="true"], button[role="tab"][aria-selected="true"] {
+  background: __TEAL__; border: 1px solid __TEAL__; }
 button[data-baseweb="tab"][aria-selected="true"] p, button[role="tab"][aria-selected="true"] p { color: #ffffff; }
 div[data-baseweb="tab-highlight"], div[data-baseweb="tab-border"] { background: transparent; height: 0; }
 
@@ -67,8 +64,11 @@ div[data-testid="stVerticalBlockBorderWrapper"] { border-radius: 12px; border-co
 .stButton > button[kind="primary"], button[data-testid="stBaseButton-primary"],
 [data-testid="stDownloadButton"] button { background: __TEAL__; border: 1px solid __TEAL__; color: #ffffff;
   border-radius: 8px; font-weight: 700; padding: .55rem 1.2rem; }
+[data-testid="stFileUploader"] button { background: __TEAL__; border: 1px solid __TEAL__; color: #ffffff;
+  border-radius: 8px; font-weight: 700; }
 .stButton > button[kind="primary"]:hover, button[data-testid="stBaseButton-primary"]:hover,
 [data-testid="stDownloadButton"] button:hover { background: #016b61; border-color: #016b61; color: #ffffff; }
+[data-testid="stFileUploader"] button:hover { background: #016b61; border-color: #016b61; color: #ffffff; }
 .stButton > button:disabled, [data-testid="stDownloadButton"] button:disabled { opacity: .45; }
 
 /* Tables */

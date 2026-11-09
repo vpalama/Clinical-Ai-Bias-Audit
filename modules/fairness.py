@@ -26,6 +26,7 @@ class GapResult:
     high_value: float | None = None
     low_group: str | None = None
     low_value: float | None = None
+    included_groups: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -41,25 +42,22 @@ class FairnessResult:
 
 
 def compute_gap(name: str, metric: str, groups: dict[str, Metrics]) -> GapResult:
-    """max(metric) - min(metric) across groups, or not estimable with a reason."""
-    if len(groups) < 2:
-        return GapResult(name, metric, None, MIN_GROUPS_REASON)
-
+    """Compare estimable values among groups with eligible records."""
     label = METRIC_LABELS[metric]
-    unavailable = [
-        f"{group} ({m.reasons.get(metric, 'value unavailable').rstrip('.')})"
-        for group, m in groups.items()
-        if getattr(m, metric) is None
-    ]
-    if unavailable:
-        return GapResult(name, metric, None, f"{label} is not estimable for: " + "; ".join(unavailable) + ".")
-
-    values = {g: getattr(m, metric) for g, m in groups.items()}
+    values = {g: getattr(m, metric) for g, m in groups.items() if m.n > 0 and getattr(m, metric) is not None}
+    if len(values) < 2:
+        omitted = [
+            f"{g} ({m.reasons.get(metric, 'no eligible records').rstrip('.')})"
+            for g, m in groups.items() if m.n == 0 or getattr(m, metric) is None
+        ]
+        detail = f" Groups omitted: {'; '.join(omitted)}." if omitted else ""
+        return GapResult(name, metric, None, MIN_GROUPS_REASON + detail, included_groups=tuple(values))
     high = max(values, key=lambda g: values[g])
     low = min(values, key=lambda g: values[g])
     return GapResult(
         name, metric, values[high] - values[low],
         high_group=high, high_value=values[high], low_group=low, low_value=values[low],
+        included_groups=tuple(values),
     )
 
 

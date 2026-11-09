@@ -24,8 +24,17 @@ def _subgroup_table(result: AuditResult) -> pd.DataFrame:
             "Accuracy": fmt_pct(m.accuracy), "Sensitivity": fmt_pct(m.sensitivity),
             "Specificity": fmt_pct(m.specificity), "False-positive rate": fmt_pct(m.fpr),
             "False-negative rate": fmt_pct(m.fnr), "Selection rate": fmt_pct(m.selection_rate),
+            "Precision": fmt_pct(m.precision), "F1 score": fmt_pct(m.f1),
         })
     return pd.DataFrame(rows).set_index("Group")
+
+
+def _error_table(result: AuditResult) -> pd.DataFrame:
+    return pd.DataFrame(
+        [(g.display_name, fmt_int(g.metrics.tp), fmt_int(g.metrics.fp),
+          fmt_int(g.metrics.tn), fmt_int(g.metrics.fn)) for g in result.groups],
+        columns=["Group", "TP", "FP", "TN", "FN"],
+    ).set_index("Group")
 
 
 def fairness_cards(result: AuditResult) -> None:
@@ -42,6 +51,9 @@ def fairness_cards(result: AuditResult) -> None:
         "pp = percentage points. Equalized odds components: sensitivity gap "
         f"{fmt_pp(fr.equal_opportunity.value)}, false-positive-rate gap {fmt_pp(fr.fpr_gap.value)}."
     )
+    for gap in (fr.demographic_parity, fr.equal_opportunity, fr.fpr_gap):
+        if gap.included_groups:
+            st.caption(f"{gap.name}: includes {', '.join(gap.included_groups)}.")
     for gap in (fr.demographic_parity, fr.equal_opportunity, fr.fpr_gap, fr.equalized_odds):
         if gap.value is None and gap.reason:
             st.info(f"**{gap.name}: not estimable.** {gap.reason}")
@@ -63,6 +75,12 @@ def _show_results(result: AuditResult) -> None:
     k[3].metric("Records excluded", fmt_int(result.n_excluded))
     for name, reason in o.reasons.items():
         st.caption(f"{METRIC_LABELS[name]}: not estimable \u2014 {reason}")
+    miss_rate = fmt_pct(o.fnr)
+    st.markdown(
+        f"At a prediction threshold of {fmt_threshold(result.settings.threshold)}, the model achieves "
+        f"{fmt_pct(o.accuracy)} accuracy and {fmt_pct(o.sensitivity)} sensitivity, meaning "
+        f"approximately {miss_rate} of actual positive cases were missed."
+    )
 
     section_title("Fairness gaps")
     fairness_cards(result)
@@ -80,6 +98,9 @@ def _show_results(result: AuditResult) -> None:
     section_title("Subgroup performance")
     st.table(_subgroup_table(result))
     st.caption("N is the number of records used for that group's calculations (eligible records only).")
+    with st.expander("Prediction Error Counts", expanded=False):
+        st.table(_error_table(result))
+        st.caption("TP: actual 1, predicted 1; FP: actual 0, predicted 1; TN: actual 0, predicted 0; FN: actual 1, predicted 0.")
     na = [
         f"{g.display_name} \u2014 {METRIC_LABELS[name]}: {reason}"
         for g in result.groups for name, reason in g.metrics.reasons.items()
@@ -95,9 +116,21 @@ def _show_results(result: AuditResult) -> None:
             f"{fmt_int(result.n_eligible)} of {fmt_int(result.n_loaded)} loaded records were analysed; "
             f"{fmt_int(result.n_excluded)} were excluded (unique)."
         )
-        st.table(pd.DataFrame(
-            [(k, fmt_int(v)) for k, v in result.reason_counts.items()], columns=["Reason", "Records"]
-        ).set_index("Reason"))
+        if result.n_excluded:
+            st.table(pd.DataFrame(
+                [(k, fmt_int(v)) for k, v in result.reason_counts.items()], columns=["Reason", "Records"]
+            ).set_index("Reason"))
+        else:
+            st.write(f"Data Quality: All {fmt_int(result.n_loaded)} records were eligible for analysis. No records were excluded.")
+
+    empty_groups = [g.display_name for g in result.groups if g.metrics.n == 0]
+    if empty_groups:
+        category_type = "age group" if result.settings.comparison_key == "age" else "category"
+        st.info(
+            "No eligible records are available for the " + ", ".join(empty_groups) +
+            f" {category_type}. Performance metrics cannot be estimated for this category. "
+            "The group is excluded from fairness-gap calculations requiring numerical estimates."
+        )
 
     with st.container(border=True):
         card_title("Audit interpretation")
@@ -131,16 +164,17 @@ def render() -> None:
     run = c3.button("Run audit", type="primary", width="stretch", key="run_audit")
 
     is_age = config.COMPARISONS[st.session_state.ctl_comparison] == "age"
-    with st.expander("Age band boundaries (used when comparing by age)", expanded=is_age):
-        st.text_input(
-            "Lower bound of each band, comma-separated", key="age_starts_text",
-            help="Bands are [start, next start). A band below the first boundary is always included.",
-        )
-        starts, err = state.current_age_starts()
-        if err:
-            st.error(err)
-        else:
-            st.caption(" \u2022 ".join(describe_age_bands(starts)))
+    if is_age:
+        with st.expander("Age band boundaries", expanded=True):
+            st.text_input(
+                "Lower bound of each band, comma-separated", key="age_starts_text",
+                help="Bands are [start, next start). A band below the first boundary is always included.",
+            )
+            starts, err = state.current_age_starts()
+            if err:
+                st.error(err)
+            else:
+                st.caption(" \u2022 ".join(describe_age_bands(starts)))
 
     if run:
         settings = state.current_settings()

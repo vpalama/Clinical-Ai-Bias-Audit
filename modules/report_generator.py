@@ -156,7 +156,7 @@ def build_pdf(result: AuditResult) -> bytes:
         ["Prediction threshold", f"{fmt_threshold(s.threshold)} (predicted positive if score \u2265 threshold)"],
         ["Records loaded", fmt_int(result.n_loaded)],
         ["Records analysed", fmt_int(result.n_eligible)],
-        ["Records excluded (unique)", fmt_int(result.n_excluded)],
+        ["Unique excluded records", fmt_int(result.n_excluded)],
     ]
     story.append(_table(details, [1.9 * inch, width - 1.9 * inch], st))
 
@@ -174,15 +174,17 @@ def build_pdf(result: AuditResult) -> bytes:
 
     # 11. Exclusions
     story.append(_p("Record exclusions", st["h1"]))
-    rows = [["Reason", "Records"]] + [[k, fmt_int(v)] for k, v in result.reason_counts.items()]
-    story.append(_table(rows, [4.4 * inch, width - 4.4 * inch], st))
-    story += [
-        Spacer(1, 4),
-        _p(f"Unique excluded records: {fmt_int(result.n_excluded)} of {fmt_int(result.n_loaded)}. "
-           "Counts by reason can overlap because one record may have several problems, so they "
-           "can add up to more than the unique total. Excluded records were not removed from the "
-           "original data.", st["body"]),
-    ]
+    if result.n_excluded == 0:
+        story.append(_p(
+            f"Data Quality: All {fmt_int(result.n_loaded)} records were eligible for analysis. No records were excluded.",
+            st["body"],
+        ))
+    else:
+        rows = [["Reason", "Records"]] + [[k, fmt_int(v)] for k, v in result.reason_counts.items()]
+        story.append(_table(rows, [4.4 * inch, width - 4.4 * inch], st))
+        story.append(_p(f"Unique excluded records: {fmt_int(result.n_excluded)} of {fmt_int(result.n_loaded)}. "
+                        "Counts by reason can overlap because one record may have several problems; excluded records "
+                        "were not removed from the original data.", st["body"]))
 
     # 12. Overall performance
     o = result.overall
@@ -203,19 +205,31 @@ def build_pdf(result: AuditResult) -> bytes:
 
     # 13. Subgroup table
     story.append(_p("Subgroup performance", st["h1"]))
-    head = ["Group", "N", "Actual +", "Actual \u2212", "Accuracy", "Sens.", "Spec.", "FPR", "FNR", "Selection"]
-    rows = [head]
+    rows_a = [["Group", "N", "Actual +", "Actual \u2212", "Accuracy", "Sensitivity", "Specificity"]]
+    rows_b = [["Group", "FPR", "FNR", "Selection", "Precision", "F1 score"]]
     for g in result.groups:
         m = g.metrics
-        rows.append([g.display_name, f"{m.n:,}", f"{m.positives:,}", f"{m.negatives:,}",
-                     fmt_pct(m.accuracy), fmt_pct(m.sensitivity), fmt_pct(m.specificity),
-                     fmt_pct(m.fpr), fmt_pct(m.fnr), fmt_pct(m.selection_rate)])
-    cw = [1.05, 0.5, 0.6, 0.6, 0.7, 0.7, 0.7, 0.7, 0.7, 0.75]
-    scale = width / (sum(cw) * inch)
-    story.append(_table(rows, [c * inch * scale for c in cw], st))
-    story += [Spacer(1, 3), _p("N is the number of records used for that group's calculations (eligible "
-                               "records only), not the original group size. FPR = false-positive rate; "
-                               "FNR = false-negative rate.", st["small"])]
+        rows_a.append([g.display_name, f"{m.n:,}", f"{m.positives:,}", f"{m.negatives:,}",
+                       fmt_pct(m.accuracy), fmt_pct(m.sensitivity), fmt_pct(m.specificity)])
+        rows_b.append([g.display_name, fmt_pct(m.fpr), fmt_pct(m.fnr), fmt_pct(m.selection_rate),
+                       fmt_pct(m.precision), fmt_pct(m.f1)])
+    story.append(_table(rows_a, [1.35 * inch, .55 * inch, .72 * inch, .72 * inch,
+                                 .9 * inch, .9 * inch, width - 5.14 * inch], st))
+    story.append(Spacer(1, 4))
+    story.append(_table(rows_b, [1.35 * inch, .9 * inch, .9 * inch, 1.15 * inch,
+                                 1.1 * inch, width - 5.4 * inch], st))
+    story += [Spacer(1, 3), _p("N is the number of eligible records used for the group's calculations. "
+                               "FPR = false-positive rate; FNR = false-negative rate.", st["small"])]
+
+    # Classification counts directly follow the subgroup results.
+    story.append(_p("Subgroup classification errors", st["h1"]))
+    err_rows = [["Group", "TP", "FP", "TN", "FN"]]
+    err_rows += [[g.display_name, fmt_int(g.metrics.tp), fmt_int(g.metrics.fp),
+                  fmt_int(g.metrics.tn), fmt_int(g.metrics.fn)] for g in result.groups]
+    story.append(_table(err_rows, [2.5 * inch, .8 * inch, .8 * inch, .8 * inch,
+                                  width - 4.9 * inch], st))
+    story.append(_p("TP = actual 1, predicted 1; FP = actual 0, predicted 1; "
+                    "TN = actual 0, predicted 0; FN = actual 1, predicted 0.", st["small"]))
 
     # 14. Fairness gaps
     fr = result.fairness
@@ -225,7 +239,7 @@ def build_pdf(result: AuditResult) -> bytes:
                       (fr.fpr_gap, "false-positive rate")):
         detail = (gap.reason or "") if gap.value is None else (
             f"{noun}: highest {gap.high_group} {fmt_pct(gap.high_value)}, "
-            f"lowest {gap.low_group} {fmt_pct(gap.low_value)}")
+            f"lowest {gap.low_group} {fmt_pct(gap.low_value)}. Included: {', '.join(gap.included_groups)}")
         rows.append([gap.name, fmt_pp(gap.value), detail])
     eo = fr.equalized_odds
     rows.append([eo.name, fmt_pp(eo.value),
@@ -243,8 +257,7 @@ def build_pdf(result: AuditResult) -> bytes:
         story += [KeepTogether([_chart(png, width * 0.92)]), Spacer(1, 6)]
 
     # 16. Findings
-    story.append(_p("Findings summary", st["h1"]))
-    story += [_p(t, st["body"]) for t in result.findings]
+    story.append(KeepTogether([_p("Findings summary", st["h1"])] + [_p(t, st["body"]) for t in result.findings]))
     story.append(_p(config.REVIEW_WARNING, st["warn"]))
 
     # 17. Definitions

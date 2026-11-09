@@ -39,6 +39,7 @@ def test_all_three_tabs_render_without_errors(app):
 def test_overview_shows_real_counts(app):
     values = {m.label: m.value for m in app.metric}
     assert values["Records"] == "1,600" and values["Columns"] == "7" and values["Data type"] == "Synthetic"
+    assert any(e.label == "Understanding the Dataset" for e in app.expander)
 
 
 def test_no_results_before_first_audit(app):

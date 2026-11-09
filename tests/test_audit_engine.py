@@ -57,17 +57,17 @@ def test_age_comparison_excludes_only_missing_ages(small_df):
     df.loc[0, "age"] = np.nan
     _, _, r = _run(df, "Age bands")
     assert r.n_eligible == 7 and r.n_excluded == 1
-    assert {g.display_name: g.metrics.n for g in r.groups} == {"<18": 0, "18\u201339": 2, "40\u201359": 3, "60+": 2}
-    # the empty band stays visible and its gaps cannot be estimated
+    assert {g.display_name: g.metrics.n for g in r.groups} == {"Under 18": 0, "18\u201339": 2, "40\u201359": 3, "60+": 2}
+    # the empty band stays visible but is omitted from gap calculations
     assert r.groups[0].metrics.sensitivity is None
-    assert r.fairness.equal_opportunity.value is None
-    assert "<18" in r.fairness.equal_opportunity.reason
+    assert r.fairness.equal_opportunity.value == pytest.approx(0.0)
+    assert r.fairness.equal_opportunity.included_groups == ("40–59", "60+")
 
 
 def test_custom_age_bands_are_recorded(small_df):
     _, _, r = _run(small_df, "Age bands", starts=(30, 50))
-    assert [g.display_name for g in r.groups] == ["<30", "30\u201349", "50+"]
-    assert r.age_band_definitions[0].startswith("<30")
+    assert [g.display_name for g in r.groups] == ["Under 30", "30\u201349", "50+"]
+    assert r.age_band_definitions[0].startswith("Under 30")
 
 
 def test_group_with_no_positives_is_visible_and_gap_not_estimable():
@@ -140,11 +140,40 @@ def test_real_data_matches_independent_calculation(sample_dataset, sample_valida
     assert r.fairness.equal_opportunity.value == pytest.approx(max(sens) - min(sens))
 
 
+@pytest.mark.parametrize("comparison", ["Artificial group", "Sex", "Age bands"])
+@pytest.mark.parametrize("threshold", [0.50, 0.73])
+def test_sample_modes_thresholds_and_subgroup_counts(sample_dataset, sample_validation, comparison, threshold):
+    original = sample_dataset.df.copy(deep=True)
+    result = run_audit(
+        sample_dataset, sample_validation, AuditSettings.create(comparison, threshold)
+    )
+    assert result.settings.threshold == threshold
+    assert result.overall.n == result.n_eligible
+    for group in result.groups:
+        m = group.metrics
+        assert m.tp + m.fn == m.positives
+        assert m.fp + m.tn == m.negatives
+        assert m.precision is None or m.precision == pytest.approx(m.tp / (m.tp + m.fp))
+        assert m.f1 is None or m.f1 == pytest.approx(2 * m.tp / (2 * m.tp + m.fp + m.fn))
+    pd.testing.assert_frame_equal(sample_dataset.df, original)
+
+
+def test_sample_age_empty_and_custom_band_configuration(sample_dataset, sample_validation):
+    default = run_audit(sample_dataset, sample_validation, AuditSettings.create("Age bands", 0.50))
+    under_18 = next(g for g in default.groups if g.display_name == "Under 18")
+    assert under_18.metrics.n == 0
+    assert default.fairness.equal_opportunity.included_groups
+    assert default.fairness.equal_opportunity.value == pytest.approx(0.29399, abs=0.00001)
+    custom = run_audit(sample_dataset, sample_validation, AuditSettings.create("Age bands", 0.50, (20, 45, 65)))
+    assert custom.age_band_definitions != default.age_band_definitions
+    assert custom.n_eligible == default.n_eligible
+
+
 def test_findings_are_dynamic_not_canned(small_df):
     _, _, r1 = _run(small_df, threshold=0.5)
     _, _, r2 = _run(small_df, threshold=0.1)
     text1, text2 = " ".join(r1.findings), " ".join(r2.findings)
     assert text1 != text2
-    assert "score \u2265 0.50" in text1 and "score \u2265 0.10" in text2
+    assert "threshold 0.50" in text1 and "threshold 0.10" in text2
     assert "in this example" not in text1 and "does not establish clinical bias" not in text1
-    assert "do not alone establish bias" in text1
+    assert "do not by themselves establish discrimination" in text1

@@ -8,6 +8,7 @@ import pytest
 from pypdf import PdfReader
 
 from modules.audit_engine import AuditSettings, run_audit
+from components.bias_audit import _subgroup_table
 from modules.data_loader import load_csv_bytes
 from modules.formatting import fmt_pp
 from modules.report_generator import build_pdf
@@ -45,7 +46,8 @@ def test_pdf_contains_all_required_metadata(result):
                    "Records loaded", "Records analysed", "Unique excluded", "Overall performance",
                    "Subgroup performance", "Demographic parity gap", "Equal opportunity gap",
                    "Equalized odds gap", "Findings summary", "Metric definitions",
-                   "Data-quality warnings", "Research limitations", result.audit_id):
+                   "Data-quality warnings", "Research limitations", "Precision", "F1 score",
+                   "Subgroup classification errors", "TP", "FP", "TN", "FN", result.audit_id):
         assert _norm(needle) in flat, needle
 
 
@@ -54,6 +56,11 @@ def test_pdf_reflects_exact_audit_values(result):
     assert fmt_pp(result.fairness.equal_opportunity.value) in text
     assert fmt_pp(result.fairness.demographic_parity.value) in text
     assert fmt_pp(result.fairness.equalized_odds.value) in text
+    assert {"Precision", "F1 score"}.issubset(_subgroup_table(result).columns)
+    for group in result.groups:
+        for value in (group.metrics.precision, group.metrics.f1):
+            if value is not None:
+                assert f"{value:.1%}" in text
 
 
 def test_pdf_differs_by_settings_and_never_mixes_audits(sample_dataset, sample_validation, result):
@@ -67,7 +74,7 @@ def test_pdf_differs_by_settings_and_never_mixes_audits(sample_dataset, sample_v
 def test_age_report_lists_boundaries(sample_dataset, sample_validation):
     r = run_audit(sample_dataset, sample_validation, AuditSettings.create("Age bands", 0.5, (30, 50)))
     text = _text(build_pdf(r))
-    assert "Age-band boundaries" in text and "<30" in text and "50+" in text
+    assert "Age-band boundaries" in text and "Under 30" in text and "50+" in text
 
 
 def test_pdf_handles_not_estimable_groups():

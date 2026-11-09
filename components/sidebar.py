@@ -13,8 +13,6 @@ def render() -> None:
         st.markdown(
             '<div class="brand">Clinical AI<br>Bias Audit</div>'
             '<div class="brand-rule"></div>'
-            f'<div class="brand-sub">{html.escape(config.APP_SUBTITLE)}</div>'
-            f'<div class="side-notice">{html.escape(config.SIDEBAR_NOTICE)}</div>'
-            f'<div class="side-version">v{html.escape(config.APP_VERSION)}</div>',
+            f'<div class="brand-sub">{html.escape(config.APP_SUBTITLE)}</div>',
             unsafe_allow_html=True,
         )

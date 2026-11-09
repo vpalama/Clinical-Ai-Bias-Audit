@@ -68,7 +68,7 @@ def parse_age_starts(text: str) -> tuple[int, ...]:
 
 def age_band_labels(starts: tuple[int, ...]) -> list[str]:
     """Band labels in order, e.g. ['<18', '18\u201339', '40\u201359', '60+']."""
-    labels = [f"<{starts[0]}"]
+    labels = [f"Under {starts[0]}"]
     for lo, nxt in zip(starts, starts[1:]):
         labels.append(f"{lo}\u2013{nxt - 1}")
     labels.append(f"{starts[-1]}+")

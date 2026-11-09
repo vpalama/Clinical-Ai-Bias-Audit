@@ -9,7 +9,7 @@ import streamlit as st
 
 import config
 from components import state
-from components.bias_audit import _subgroup_table, fairness_cards
+from components.bias_audit import _error_table, _subgroup_table, fairness_cards
 from components.styles import card_title, config_banner, note, page_title, section_title
 from modules.audit_engine import AuditResult
 from modules.formatting import fmt_int, fmt_threshold
@@ -106,6 +106,11 @@ def render() -> None:
     # D. Performance
     section_title("Performance results")
     st.table(_subgroup_table(result))
+    with st.expander("Subgroup Classification Errors", expanded=False):
+        st.table(_error_table(result))
+        st.caption("TP: actual 1/predicted 1; FP: actual 0/predicted 1; TN: actual 0/predicted 0; FN: actual 1/predicted 0.")
+    if result.n_excluded == 0:
+        st.caption(f"Data Quality: All {fmt_int(result.n_loaded)} records were eligible for analysis. No records were excluded.")
 
     # E. Definitions
     with st.container(border=True):

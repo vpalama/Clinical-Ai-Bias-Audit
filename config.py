@@ -9,7 +9,6 @@ APP_NAME = "Clinical AI Bias Audit"
 APP_SUBTITLE = "Research prototype"
 APP_TAGLINE = "Synthetic data \u2022 Research demonstration"
 APP_VERSION = "1.0.0"
-SIDEBAR_NOTICE = "Clinical AI Bias Audit - Research prototype"
 FOOTER_TEXT = "Synthetic data only \u2022 Not for clinical decisions"
 ARTIFICIAL_GROUP_NOTE = (
     "Group A and Group B are artificial demonstration categories, not ethnicity labels."
@@ -90,18 +89,22 @@ FAIRNESS_DEFINITIONS = [
     (
         "Demographic parity gap",
         "Highest group selection rate minus lowest group selection rate. It compares "
-        "how often each group is predicted positive, regardless of actual outcomes.",
+        "how often each group is predicted positive, regardless of actual outcomes. "
+        "It measures differences between groups in how often the model predicts a positive outcome; "
+        "for example, 30% versus 20% is a 10-percentage-point gap.",
     ),
     (
         "Equal opportunity gap",
         "Highest group sensitivity minus lowest group sensitivity. It compares how "
-        "well each group's actual positives are identified.",
+        "well each group's actual positives are identified. It measures differences between groups "
+        "in how often the model correctly identifies actual positive cases.",
     ),
     (
         "Equalized odds gap",
         "The larger of the sensitivity gap and the false-positive-rate gap. It looks "
         "at both kinds of correctness together: finding actual positives and "
-        "avoiding false alarms among actual negatives.",
+        "avoiding false alarms among actual negatives. It considers both correctly identifying positive "
+        "cases and incorrectly predicting positive outcomes; this dashboard reports the larger component gap.",
     ),
 ]
 

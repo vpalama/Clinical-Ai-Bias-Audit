@@ -1,25 +1,10 @@
-"""Dynamic, neutral findings text generated from the actual audit results."""
+"""Short, dynamic interpretation generated from a completed audit."""
 from __future__ import annotations
 
 import config
-from modules.fairness import FairnessResult, GapResult
+from modules.fairness import FairnessResult
 from modules.formatting import fmt_int, fmt_pct, fmt_pp, fmt_threshold
 from modules.metrics import Metrics
-
-
-def _lower_pct(value: float | None) -> str:
-    text = fmt_pct(value)
-    return text.lower() if value is None else text
-
-
-def _gap_sentence(gap: GapResult, noun: str) -> str:
-    if gap.value is None:
-        return f"The {gap.name.lower()} is not estimable. {gap.reason}"
-    return (
-        f"The {gap.name.lower()} is {fmt_pp(gap.value)}: {noun} is highest for "
-        f"{gap.high_group} ({fmt_pct(gap.high_value)}) and lowest for "
-        f"{gap.low_group} ({fmt_pct(gap.low_value)})."
-    )
 
 
 def small_group_flags(groups: list) -> list[str]:
@@ -27,6 +12,8 @@ def small_group_flags(groups: list) -> list[str]:
     out = []
     for g in groups:
         m: Metrics = g.metrics
+        if m.n == 0:
+            continue
         problems = []
         if m.n < config.MIN_GROUP_N:
             problems.append(f"only {m.n} records")
@@ -39,84 +26,57 @@ def small_group_flags(groups: list) -> list[str]:
     return out
 
 
+def _miss_text(overall: Metrics) -> str:
+    if overall.fnr is None:
+        return "The share of actual positives missed is not estimable."
+    return f"Approximately {fmt_pct(overall.fnr)} of actual positive cases were missed."
+
+
 def build_findings(
-    *,
-    comparison_label: str,
-    threshold: float,
-    n_loaded: int,
-    n_eligible: int,
-    n_excluded: int,
-    reason_counts: dict[str, int],
-    overall: Metrics,
-    groups: list,
-    fairness: FairnessResult,
+    *, comparison_label: str, threshold: float, n_loaded: int, n_eligible: int,
+    n_excluded: int, reason_counts: dict[str, int], overall: Metrics,
+    groups: list, fairness: FairnessResult,
 ) -> list[str]:
-    """Return findings as a list of short paragraphs."""
-    t = fmt_threshold(threshold)
-    names = ", ".join(g.display_name for g in groups) or "none"
-    out: list[str] = []
-
-    out.append(
-        f"Records were classed as predicted positive when score \u2265 {t}. "
-        f"{fmt_int(n_eligible)} of {fmt_int(n_loaded)} loaded records were eligible for the "
-        f"{comparison_label.lower()} comparison across {len(groups)} categories ({names})."
+    """Return exactly three concise paragraphs based on the latest audit values."""
+    summary = (
+        f"Audit Summary: {fmt_int(n_loaded)} synthetic records, {comparison_label}, threshold "
+        f"{fmt_threshold(threshold)} (positive when score \u2265 threshold); "
+        f"{fmt_int(n_eligible)} eligible, {fmt_int(n_excluded)} excluded."
     )
-    out.append(
-        f"Across all analysed records, accuracy was {_lower_pct(overall.accuracy)}, "
-        f"sensitivity {_lower_pct(overall.sensitivity)} and specificity "
-        f"{_lower_pct(overall.specificity)}."
+    performance = (
+        f"Overall Model Performance: accuracy {fmt_pct(overall.accuracy)}, sensitivity "
+        f"{fmt_pct(overall.sensitivity)}, and specificity {fmt_pct(overall.specificity)}. "
+        f"{_miss_text(overall)}"
     )
 
-    if fairness.n_groups < 2:
-        out.append(
-            "A between-group comparison needs at least two categories, so all fairness gaps "
-            "are not estimable for this selection."
-        )
-    else:
-        out.append(_gap_sentence(fairness.equal_opportunity, "sensitivity"))
-        out.append(_gap_sentence(fairness.fpr_gap, "the false-positive rate"))
-        eodds = fairness.equalized_odds
-        if eodds.value is None:
-            out.append(f"The equalized odds gap is not estimable. {eodds.reason}")
+    parts = []
+    for gap, label in (
+        (fairness.equal_opportunity, "sensitivity"),
+        (fairness.fpr_gap, "false-positive rate"),
+    ):
+        if gap.value is None:
+            parts.append(f"{label.capitalize()} gap: {fmt_pp(None)}.")
         else:
-            driver = fairness.equalized_odds_driver
-            why = (
-                "the sensitivity and false-positive-rate gaps are equal"
-                if driver == "tie"
-                else f"it is set by the {driver}"
+            parts.append(
+                f"{label.capitalize()}: {gap.high_group} {fmt_pct(gap.high_value)} versus "
+                f"{gap.low_group} {fmt_pct(gap.low_value)} ({fmt_pp(gap.value)} gap)."
             )
-            out.append(f"The equalized odds gap is {fmt_pp(eodds.value)}; {why}.")
-        out.append(_gap_sentence(fairness.demographic_parity, "the selection rate"))
-
-        # Prevalence context (only if groups differ noticeably)
-        prev = {
-            g.display_name: g.metrics.positives / g.metrics.n
-            for g in groups
-            if g.metrics.n > 0
-        }
-        if len(prev) >= 2 and (max(prev.values()) - min(prev.values())) >= 0.05:
-            parts = ", ".join(f"{k} {fmt_pct(v)}" for k, v in prev.items())
-            out.append(
-                f"Actual-positive prevalence differs between groups ({parts}), which can "
-                "influence selection rates independently of model behaviour."
-            )
-
-    if n_excluded:
-        top = sorted(((k, v) for k, v in reason_counts.items() if v), key=lambda kv: -kv[1])[:3]
-        detail = "; ".join(f"{k}: {fmt_int(v)}" for k, v in top)
-        out.append(
-            f"{fmt_int(n_excluded)} loaded records were excluded from this comparison "
-            f"({detail}). Reasons can overlap."
+    key_differences = "Key Group Differences: " + " ".join(parts)
+    if any(g.value is None for g in (fairness.equal_opportunity, fairness.fpr_gap, fairness.demographic_parity)):
+        key_differences += " Each gap requires at least two groups with estimable values."
+    prevalence = [g for g in groups if g.metrics.n > 0]
+    rates = [g.metrics.positives / g.metrics.n for g in prevalence]
+    if len(rates) > 1 and max(rates) - min(rates) >= 0.05:
+        prevalences = ", ".join(
+            f"{g.display_name} {fmt_pct(g.metrics.positives / g.metrics.n)}"
+            for g in prevalence
         )
-    else:
-        out.append("No loaded records were excluded from this comparison.")
+        key_differences += f" Actual-positive prevalence also differs ({prevalences})."
+    if fairness.demographic_parity.value is not None:
+        key_differences += f" Demographic parity gap: {fmt_pp(fairness.demographic_parity.value)}."
 
-    flags = small_group_flags(groups)
-    if flags:
-        out.append("Caution \u2014 " + " ".join(flags))
-
-    out.append(
-        "Observed differences warrant further review and do not alone establish bias. "
-        "These results come from synthetic data and are not clinical evidence."
+    limitations = (
+        "Limitations: Synthetic demonstration only. Observed differences warrant review but do not by themselves "
+        "establish discrimination, clinical risk, clinical performance, or clinical evidence."
     )
-    return out
+    return [summary + " " + performance, key_differences, limitations]

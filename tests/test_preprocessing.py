@@ -57,14 +57,14 @@ def test_age_band_boundaries_are_non_overlapping():
     import pandas as pd
     ages = pd.Series([17, 17.9, 18, 39, 39.5, 40, 59, 60, 85])
     out = assign_age_band(ages, (18, 40, 60)).tolist()
-    assert out == ["<18", "<18", "18\u201339", "18\u201339", "18\u201339", "40\u201359", "40\u201359", "60+", "60+"]
-    assert age_band_labels((18, 40, 60)) == ["<18", "18\u201339", "40\u201359", "60+"]
+    assert out == ["Under 18", "Under 18", "18\u201339", "18\u201339", "18\u201339", "40\u201359", "40\u201359", "60+", "60+"]
+    assert age_band_labels((18, 40, 60)) == ["Under 18", "18\u201339", "40\u201359", "60+"]
     assert len(describe_age_bands((18, 40, 60))) == 4
 
 
 def test_empty_age_bands_stay_visible():
     df = make_df([{"age": 50}])
-    assert _elig(df, "age").loaded_counts == {"<18": 0, "18\u201339": 0, "40\u201359": 1, "60+": 0}
+    assert _elig(df, "age").loaded_counts == {"Under 18": 0, "18\u201339": 0, "40\u201359": 1, "60+": 0}
 
 
 @pytest.mark.parametrize("text,expected", [("18, 40, 60", (18, 40, 60)), ("30", (30,)), ("18 40;60", (18, 40, 60))])
