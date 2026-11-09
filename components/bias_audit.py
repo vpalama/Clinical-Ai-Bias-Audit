@@ -6,7 +6,7 @@ import streamlit as st
 
 import config
 from components import state
-from components.styles import card_title, page_title, section_title, warn_banner
+from components.styles import card_title, interpretation_sections, page_title, section_title, warn_banner
 from modules.audit_engine import AuditResult, run_audit
 from modules.formatting import fmt_int, fmt_pct, fmt_pp, fmt_threshold
 from modules.metrics import METRIC_LABELS
@@ -98,19 +98,17 @@ def _show_results(result: AuditResult) -> None:
     section_title("Subgroup performance")
     st.table(_subgroup_table(result))
     st.caption("N is the number of records used for that group's calculations (eligible records only).")
+    empty_groups = [g.display_name for g in result.groups if g.metrics.n == 0]
+    if empty_groups:
+        category_type = "age group" if result.settings.comparison_key == "age" else "category"
+        st.info(
+            "No eligible records are available for the " + ", ".join(empty_groups) +
+            f" {category_type}. Performance metrics cannot be estimated for this category. "
+            "The group is excluded from fairness-gap calculations requiring numerical estimates."
+        )
     with st.expander("Prediction Error Counts", expanded=False):
         st.table(_error_table(result))
         st.caption("TP: actual 1, predicted 1; FP: actual 0, predicted 1; TN: actual 0, predicted 0; FN: actual 1, predicted 0.")
-    na = [
-        f"{g.display_name} \u2014 {METRIC_LABELS[name]}: {reason}"
-        for g in result.groups for name, reason in g.metrics.reasons.items()
-    ]
-    if na:
-        with st.expander("Why are some values not estimable?"):
-            for line in na:
-                st.markdown(f"- {line}")
-    for line in result.small_group_flags:
-        st.caption(f"\u26a0\ufe0f {line}")
     with st.expander("Records used and excluded"):
         st.write(
             f"{fmt_int(result.n_eligible)} of {fmt_int(result.n_loaded)} loaded records were analysed; "
@@ -122,20 +120,12 @@ def _show_results(result: AuditResult) -> None:
             ).set_index("Reason"))
         else:
             st.write(f"Data Quality: All {fmt_int(result.n_loaded)} records were eligible for analysis. No records were excluded.")
-
-    empty_groups = [g.display_name for g in result.groups if g.metrics.n == 0]
-    if empty_groups:
-        category_type = "age group" if result.settings.comparison_key == "age" else "category"
-        st.info(
-            "No eligible records are available for the " + ", ".join(empty_groups) +
-            f" {category_type}. Performance metrics cannot be estimated for this category. "
-            "The group is excluded from fairness-gap calculations requiring numerical estimates."
-        )
+        for line in result.small_group_flags:
+            st.caption(f"\u26a0\ufe0f {line}")
 
     with st.container(border=True):
-        card_title("Audit interpretation")
-        for line in result.findings:
-            st.write(line)
+        card_title("Audit Interpretation")
+        interpretation_sections(result.findings)
     warn_banner(config.REVIEW_WARNING)
 
     st.button(

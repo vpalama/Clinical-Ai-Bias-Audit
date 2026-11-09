@@ -37,14 +37,14 @@ def build_findings(
     n_excluded: int, reason_counts: dict[str, int], overall: Metrics,
     groups: list, fairness: FairnessResult,
 ) -> list[str]:
-    """Return exactly three concise paragraphs based on the latest audit values."""
+    """Return four dynamically generated interpretation sections."""
     summary = (
-        f"Audit Summary: {fmt_int(n_loaded)} synthetic records, {comparison_label}, threshold "
+        f"{fmt_int(n_loaded)} synthetic records, {comparison_label}, threshold "
         f"{fmt_threshold(threshold)} (positive when score \u2265 threshold); "
         f"{fmt_int(n_eligible)} eligible, {fmt_int(n_excluded)} excluded."
     )
     performance = (
-        f"Overall Model Performance: accuracy {fmt_pct(overall.accuracy)}, sensitivity "
+        f"Accuracy {fmt_pct(overall.accuracy)}, sensitivity "
         f"{fmt_pct(overall.sensitivity)}, and specificity {fmt_pct(overall.specificity)}. "
         f"{_miss_text(overall)}"
     )
@@ -61,7 +61,7 @@ def build_findings(
                 f"{label.capitalize()}: {gap.high_group} {fmt_pct(gap.high_value)} versus "
                 f"{gap.low_group} {fmt_pct(gap.low_value)} ({fmt_pp(gap.value)} gap)."
             )
-    key_differences = "Key Group Differences: " + " ".join(parts)
+    key_differences = " ".join(parts)
     if any(g.value is None for g in (fairness.equal_opportunity, fairness.fpr_gap, fairness.demographic_parity)):
         key_differences += " Each gap requires at least two groups with estimable values."
     prevalence = [g for g in groups if g.metrics.n > 0]
@@ -76,7 +76,12 @@ def build_findings(
         key_differences += f" Demographic parity gap: {fmt_pp(fairness.demographic_parity.value)}."
 
     limitations = (
-        "Limitations: Synthetic demonstration only. Observed differences warrant review but do not by themselves "
-        "establish discrimination, clinical risk, clinical performance, or clinical evidence."
+        "Findings are based on synthetic demonstration data and have not been clinically validated. "
+        "They should not be used for clinical decision-making."
     )
-    return [summary + " " + performance, key_differences, limitations]
+    return [
+        f"Audit Summary\n{summary}",
+        f"Overall Model Performance\n{performance}",
+        f"Key Group Differences\n{key_differences}",
+        f"Limitations\n{limitations}",
+    ]

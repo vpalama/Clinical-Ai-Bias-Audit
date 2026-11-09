@@ -70,6 +70,13 @@ def _p(text: str, style: ParagraphStyle) -> Paragraph:
     return Paragraph(escape(str(text).replace("`", "")), style)
 
 
+def _finding_p(text: str, style: ParagraphStyle) -> Paragraph:
+    heading, separator, body = str(text).partition("\n")
+    if not separator:
+        return _p(text, style)
+    return Paragraph(f"<b>{escape(heading)}</b><br/>{escape(body)}", style)
+
+
 def _table(rows: list[list], widths: list[float], st: dict, header: bool = True) -> Table:
     data = []
     for r_i, row in enumerate(rows):
@@ -257,7 +264,7 @@ def build_pdf(result: AuditResult) -> bytes:
         story += [KeepTogether([_chart(png, width * 0.92)]), Spacer(1, 6)]
 
     # 16. Findings
-    story.append(KeepTogether([_p("Findings summary", st["h1"])] + [_p(t, st["body"]) for t in result.findings]))
+    story.append(KeepTogether([_p("Findings summary", st["h1"])] + [_finding_p(t, st["body"]) for t in result.findings]))
     story.append(_p(config.REVIEW_WARNING, st["warn"]))
 
     # 17. Definitions

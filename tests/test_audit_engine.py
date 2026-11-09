@@ -176,4 +176,4 @@ def test_findings_are_dynamic_not_canned(small_df):
     assert text1 != text2
     assert "threshold 0.50" in text1 and "threshold 0.10" in text2
     assert "in this example" not in text1 and "does not establish clinical bias" not in text1
-    assert "do not by themselves establish discrimination" in text1
+    assert "should not be used for clinical decision-making" in text1

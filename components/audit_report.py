@@ -10,7 +10,7 @@ import streamlit as st
 import config
 from components import state
 from components.bias_audit import _error_table, _subgroup_table, fairness_cards
-from components.styles import card_title, config_banner, note, page_title, section_title
+from components.styles import bullet_list, card_title, config_banner, interpretation_sections, note, page_title, section_title
 from modules.audit_engine import AuditResult
 from modules.formatting import fmt_int, fmt_threshold
 from modules.report_generator import build_pdf
@@ -82,9 +82,8 @@ def render() -> None:
 
     # F. Findings
     with st.container(border=True):
-        card_title("Findings summary")
-        for line in result.findings:
-            st.write(line)
+        card_title("Findings Summary")
+        interpretation_sections(result.findings)
 
     # D. Gaps
     section_title("Fairness gaps")
@@ -123,25 +122,23 @@ def render() -> None:
 
     with st.container(border=True):
         card_title("Methods")
-        st.write(
+        bullet_list([
             f"Predicted positive when score \u2265 {fmt_threshold(s.threshold)}. Metrics are calculated per "
             f"{s.comparison_label.lower()} category using only eligible records (valid label, valid score and a "
             "valid value for the compared attribute). Dataset fingerprint and analysis settings are recorded above."
-        )
+        ])
 
     warns = result.data_quality_warnings + result.small_group_flags
     with st.container(border=True):
         card_title("Data-quality warnings")
         if warns:
-            for w in warns:
-                st.markdown(f"- {w}")
+            bullet_list(warns)
         else:
             st.write("No data-quality warnings were raised.")
 
     with st.container(border=True):
         card_title("Limitations")
-        for item in result.limitations:
-            st.markdown(f"- {item}")
+        bullet_list(result.limitations)
 
     # G. PDF
     st.download_button(

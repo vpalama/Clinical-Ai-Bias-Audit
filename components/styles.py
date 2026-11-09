@@ -34,6 +34,9 @@ header[data-testid="stHeader"] { background: transparent; }
 [data-testid="stSidebar"] { background: __NAVY__; }
 [data-testid="stSidebar"] * { color: #ffffff; }
 .brand { font-size: 1.7rem; font-weight: 800; line-height: 1.15; margin-top: .4rem; }
+.brand-icon { margin: .35rem 0 .5rem; }
+.brand-icon svg { display: block; width: 2.1rem; height: 2.1rem; }
+.brand-icon path { fill: __BRIGHT__; }
 .brand-rule { width: 46px; height: 4px; border-radius: 3px; background: __BRIGHT__; margin: .9rem 0 .8rem 0; }
 .brand-sub { font-size: 1rem; opacity: .92; }
 /* Headings */
@@ -45,16 +48,29 @@ header[data-testid="stHeader"] { background: transparent; }
 
 /* Tabs */
 div[data-baseweb="tab-list"] { gap: 10px; border-bottom: 2px solid __TEAL__; }
-button[data-baseweb="tab"], button[role="tab"] { background: __TABBG__; border-radius: 8px;
-  padding: .6rem 1.7rem; height: auto; }
-button[data-baseweb="tab"] p, button[role="tab"] p { font-weight: 700; font-size: 1rem; color: __NAVY__; }
-button[data-baseweb="tab"][aria-selected="true"], button[role="tab"][aria-selected="true"] {
-  background: __TEAL__; border: 1px solid __TEAL__; }
-button[data-baseweb="tab"][aria-selected="true"] p, button[role="tab"][aria-selected="true"] p { color: #ffffff; }
-div[data-baseweb="tab-highlight"], div[data-baseweb="tab-border"] { background: transparent; height: 0; }
+div[data-testid="stTabs"] [data-testid="stTab"] {
+  background: __TABBG__ !important; border: 1px solid transparent !important; border-radius: 8px;
+  padding: .72rem 1.4rem !important; min-height: 3rem; height: auto; white-space: nowrap;
+  font-size: 1.45rem !important; font-weight: 800 !important; color: __NAVY__ !important;
+}
+div[data-testid="stTabs"] [data-testid="stTab"] * {
+  font-size: 1.45rem !important; font-weight: 800 !important; line-height: 1.25; color: __NAVY__ !important;
+}
+div[data-testid="stTabs"] [data-testid="stTab"][data-selected] {
+  background: __TEAL__ !important; border: 1px solid __TEAL__ !important; border-radius: 8px;
+  color: #ffffff !important;
+}
+div[data-testid="stTabs"] [data-testid="stTab"][data-selected] * { color: #ffffff !important; }
+div[data-testid="stTabs"] [data-testid="stTab"] .react-aria-SelectionIndicator { display: none !important; }
 
 /* Cards */
-div[data-testid="stVerticalBlockBorderWrapper"] { border-radius: 12px; border-color: __BORDER__; }
+div[data-testid="stVerticalBlockBorderWrapper"] { border-radius: 12px; border-color: __BORDER__; background: #ffffff; }
+.interpretation-item { margin: 0 0 .85rem 0; line-height: 1.5; }
+.interpretation-item:last-child { margin-bottom: 0; }
+.interpretation-item strong { display: block; color: __NAVY__; margin-bottom: .15rem; }
+.interpretation-item p { margin: 0; }
+div[data-testid="stMarkdownContainer"] ul { padding-left: 1.35rem; }
+div[data-testid="stMarkdownContainer"] li::marker { color: __TEAL__; font-size: 1.15em; }
 [data-testid="stMetric"] { background: __TINT__; border: 1px solid __TBORDER__; border-radius: 12px; padding: 14px 18px; }
 [data-testid="stMetricLabel"] p { font-weight: 700; color: __NAVY__; font-size: .95rem; }
 [data-testid="stMetricValue"] { color: __TEAL__; font-weight: 800; }
@@ -81,7 +97,7 @@ div[data-testid="stVerticalBlockBorderWrapper"] { border-radius: 12px; border-co
 .config-banner { background: #e2f1ef; color: __NAVY__; border-radius: 10px; padding: .7rem 1rem; margin: .4rem 0 .6rem 0; }
 .note { color: __MUTED__; font-style: italic; font-size: .9rem; margin: .2rem 0 .6rem 0; }
 .check-line { display: flex; align-items: flex-start; gap: .5rem; margin: .15rem 0; font-size: .95rem; line-height: 1.45; }
-.check-icon { flex: 0 0 1.25rem; width: 1.25rem; text-align: center; line-height: 1.45; }
+.check-icon { flex: 0 0 1.25rem; width: 1.25rem; text-align: center; line-height: 1.45; color: __TEAL__; }
 .check-text { min-width: 0; overflow-wrap: anywhere; }
 .app-footer { border-top: 1px solid __BORDER__; padding-top: .7rem; color: __MUTED__; text-align: center;
   font-size: .85rem; margin-top: 2rem; }
@@ -126,3 +142,21 @@ def warn_banner(text: str) -> None:
 def config_banner(parts: list[tuple[str, str]]) -> None:
     inner = " &nbsp;|&nbsp; ".join(f"<b>{html.escape(k)}:</b> {html.escape(v)}" for k, v in parts)
     st.markdown(f'<div class="config-banner">{inner}</div>', unsafe_allow_html=True)
+
+
+def bullet_list(items: list[str]) -> None:
+    """Render text-only bullet items with the app's teal accent."""
+    content = "".join(f"<li>{html.escape(item)}</li>" for item in items)
+    st.markdown(f'<ul class="teal-bullet-list">{content}</ul>', unsafe_allow_html=True)
+
+
+def interpretation_sections(sections: list[str]) -> None:
+    """Render heading/body pairs as spaced, bold-headed paragraphs."""
+    rendered = []
+    for section in sections:
+        heading, _, body = section.partition("\n")
+        rendered.append(
+            '<div class="interpretation-item"><strong>' + html.escape(heading) + '</strong>'
+            '<p>' + html.escape(body) + '</p></div>'
+        )
+    st.markdown("".join(rendered), unsafe_allow_html=True)
