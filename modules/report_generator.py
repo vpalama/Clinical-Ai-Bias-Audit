@@ -279,7 +279,7 @@ def build_pdf(result: AuditResult) -> bytes:
 
     # 16. Findings
     story.append(KeepTogether([_p("Findings summary", st["h1"])] + [_finding_p(t, st["body"]) for t in result.findings]))
-    story.append(_p(config.REVIEW_WARNING, st["warn"]))
+    story.append(_p(result.review_warning, st["warn"]))
 
     # 17. Definitions
     story.append(_p("Metric definitions", st["h1"]))

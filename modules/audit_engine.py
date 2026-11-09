@@ -66,6 +66,7 @@ class AuditResult:
     fairness: FairnessResult
     age_band_definitions: list[str]
     findings: list[str]
+    review_warning: str
     data_quality_warnings: list[str]
     small_group_flags: list[str]
     limitations: list[str] = field(default_factory=lambda: list(config.LIMITATIONS))
@@ -126,6 +127,13 @@ def run_audit(
         groups=groups,
         fairness=fairness,
     )
+    measured_gaps = (fairness.demographic_parity.value, fairness.equal_opportunity.value, fairness.fpr_gap.value)
+    if any(value is None for value in measured_gaps):
+        review_warning = "Some fairness gaps could not be estimated; review the available results and group data."
+    elif any(value > 0 for value in measured_gaps):
+        review_warning = config.REVIEW_WARNING
+    else:
+        review_warning = "No differences were observed in the measured fairness gaps."
     return AuditResult(
         audit_id=uuid.uuid4().hex,
         settings=settings,
@@ -142,6 +150,7 @@ def run_audit(
         fairness=fairness,
         age_band_definitions=describe_age_bands(tuple(starts)) if key == "age" else [],
         findings=findings,
+        review_warning=review_warning,
         data_quality_warnings=[i.message for i in validation.warnings] + [
             f"No eligible records are available for the {g.display_name} "
             f"{'age ' if key == 'age' else ''}group. Performance metrics cannot be estimated for this category. "

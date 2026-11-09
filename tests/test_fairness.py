@@ -37,6 +37,13 @@ def test_three_groups_use_max_minus_min():
     assert r.demographic_parity.value == pytest.approx(0.3)
 
 
+def test_equal_values_use_distinct_groups_for_high_and_low():
+    r = compute_fairness({"Female": M(0.7, 0.15, 0.425), "Male": M(0.7, 0.15, 0.425)})
+    for gap in (r.demographic_parity, r.equal_opportunity, r.fpr_gap):
+        assert gap.value == pytest.approx(0.0)
+        assert gap.high_group == "Female" and gap.low_group == "Male"
+
+
 def test_missing_metric_makes_gap_not_estimable_not_zero():
     reasons = {"sensitivity": "No actual positive cases in this group (TP + FN = 0)."}
     r = compute_fairness({"A": M(0.8, 0.1, 0.5), "B": M(None, 0.3, 0.4, reasons=reasons)})

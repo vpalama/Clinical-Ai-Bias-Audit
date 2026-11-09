@@ -126,7 +126,7 @@ def _show_results(result: AuditResult) -> None:
     with st.container(border=True):
         card_title("Audit Interpretation")
         interpretation_sections(result.findings)
-    warn_banner(config.REVIEW_WARNING)
+    warn_banner(result.review_warning)
 
     st.button(
         "View Audit Report", type="primary", key="go_report",

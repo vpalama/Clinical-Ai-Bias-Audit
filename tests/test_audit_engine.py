@@ -180,3 +180,21 @@ def test_findings_are_dynamic_not_canned(small_df):
         "Audit Summary", "Overall Model Performance", "Key Group Differences"
     ]
     assert "Limitations\n" not in text1
+
+
+def test_review_warning_follows_measured_gaps(small_df):
+    tied_df = make_df([
+        {"sex": sex, "label": label, "score": score}
+        for sex in ("F", "M")
+        for label, score in ((1, 0.9), (1, 0.2), (0, 0.6), (0, 0.1))
+    ])
+    _, _, tied = _run(tied_df, "Sex")
+    assert tied.review_warning == "No differences were observed in the measured fairness gaps."
+    _, _, differing = _run(small_df)
+    assert differing.review_warning == "Observed differences require review; they do not alone establish bias."
+    df = make_df([
+        {"group": "Group A", "label": 1, "score": 0.9}, {"group": "Group A", "label": 0, "score": 0.1},
+        {"group": "Group B", "label": 0, "score": 0.9}, {"group": "Group B", "label": 0, "score": 0.1},
+    ])
+    _, _, incomplete = _run(df)
+    assert "could not be estimated" in incomplete.review_warning

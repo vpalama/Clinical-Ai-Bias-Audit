@@ -52,11 +52,15 @@ def compute_gap(name: str, metric: str, groups: dict[str, Metrics]) -> GapResult
         ]
         detail = f" Groups omitted: {'; '.join(omitted)}." if omitted else ""
         return GapResult(name, metric, None, MIN_GROUPS_REASON + detail, included_groups=tuple(values))
-    high = max(values, key=lambda g: values[g])
-    low = min(values, key=lambda g: values[g])
+    high_value = max(values.values())
+    low_value = min(values.values())
+    # For a tied result, show distinct groups when possible. This avoids
+    # implying that one group is both higher and lower than itself.
+    high = next(g for g in values if values[g] == high_value)
+    low = next((g for g in values if values[g] == low_value and g != high), high)
     return GapResult(
-        name, metric, values[high] - values[low],
-        high_group=high, high_value=values[high], low_group=low, low_value=values[low],
+        name, metric, high_value - low_value,
+        high_group=high, high_value=high_value, low_group=low, low_value=low_value,
         included_groups=tuple(values),
     )
 
