@@ -158,4 +158,18 @@ def run_audit(
             for g in groups if g.metrics.n == 0
         ],
         small_group_flags=small_group_flags(groups),
+        limitations=_limitations_for(settings),
     )
+
+
+def _limitations_for(settings: AuditSettings) -> list[str]:
+    """Return limitations that describe the comparison used for this audit."""
+    limitations = list(config.LIMITATIONS)
+    comparison_limitations = {
+        "Sex": "Sex categories reflect the recorded values in this dataset and may not capture the full range of sex or gender identities.",
+        "Age bands": "Age bands are analytical categories defined by the selected age boundaries; people within a band may still have different clinical characteristics.",
+    }
+    if settings.comparison_label != "Artificial group":
+        index = limitations.index(config.LIMITATIONS[1])
+        limitations[index] = comparison_limitations[settings.comparison_label]
+    return limitations
