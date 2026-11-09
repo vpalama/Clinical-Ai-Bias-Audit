@@ -29,9 +29,8 @@ TINT = colors.HexColor(config.COLOR_TEAL_TINT)
 BORDER = colors.HexColor(config.COLOR_BORDER)
 MUTED = colors.HexColor(config.COLOR_MUTED)
 
-# Bump when pagination or visual styling changes so the report tab invalidates
-# previously generated PDFs for the same audit.
-PDF_LAYOUT_VERSION = 2
+# Bump when report content or layout changes so cached PDFs are refreshed.
+PDF_LAYOUT_VERSION = 3
 
 _FONTS_READY = False
 

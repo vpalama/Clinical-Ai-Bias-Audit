@@ -13,6 +13,9 @@ FOOTER_TEXT = "Synthetic data only \u2022 Not for clinical decisions"
 ARTIFICIAL_GROUP_NOTE = (
     "Group A and Group B are artificial demonstration categories, not ethnicity labels."
 )
+ARTIFICIAL_GROUP_LIMITATION = (
+    "Group A and Group B are artificial categories, not ethnicity labels."
+)
 REVIEW_WARNING = "Observed differences require review; they do not alone establish bias."
 DATASET_TYPE_LABEL = "Synthetic"
 
@@ -116,7 +119,6 @@ FAIRNESS_CAVEAT = (
 
 LIMITATIONS = [
     "Synthetic demonstration data only; results are not clinical evidence.",
-    "Group A and Group B are artificial categories, not ethnicity labels.",
     "Small groups can give unstable estimates; no confidence intervals are computed.",
     "One threshold and one comparison are evaluated at a time; intersectional groups are not examined.",
     "Gap metrics measure different things and do not independently establish fairness or bias.",

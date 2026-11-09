@@ -79,6 +79,22 @@ def test_comparison_change_invalidates_and_rerun_updates_table(app):
     assert "Female" in names and "Male" in names
 
 
+@pytest.mark.parametrize(
+    ("comparison", "expected_limitation"),
+    [
+        ("Sex", "Sex categories reflect the recorded values in this dataset"),
+        ("Age bands", "Age bands are analytical categories defined by the selected age boundaries"),
+    ],
+)
+def test_audit_report_limitations_match_comparison(app, comparison, expected_limitation):
+    app.selectbox(key="ctl_comparison").select(comparison).run()
+    app.button(key="run_audit").click().run()
+
+    report_text = "\n".join(element.value for element in app.markdown)
+    assert expected_limitation in report_text
+    assert "Group A and Group B are artificial categories, not ethnicity labels." not in report_text
+
+
 def test_invalid_age_boundaries_are_reported_and_block_run(app):
     app.selectbox(key="ctl_comparison").select("Age bands").run()
     app.text_input(key="age_starts_text").set_value("abc").run()

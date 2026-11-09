@@ -71,6 +71,25 @@ def test_pdf_differs_by_settings_and_never_mixes_audits(sample_dataset, sample_v
     assert result.audit_id not in t2
 
 
+@pytest.mark.parametrize(
+    ("comparison", "expected_limitation"),
+    [
+        ("Sex", "Sex categories reflect the recorded values in this dataset"),
+        ("Age bands", "Age bands are analytical categories defined by the selected age boundaries"),
+    ],
+)
+def test_comparison_limitations_are_reflected_in_pdf(sample_dataset, sample_validation, comparison,
+                                                       expected_limitation):
+    result = run_audit(sample_dataset, sample_validation, AuditSettings.create(comparison, 0.5))
+    text = _text(build_pdf(result))
+    artificial_group_limitation = "Group A and Group B are artificial categories, not ethnicity labels."
+
+    assert any(expected_limitation in limitation for limitation in result.limitations)
+    assert artificial_group_limitation not in result.limitations
+    assert _norm(expected_limitation) in _norm(text)
+    assert artificial_group_limitation not in text
+
+
 def test_age_report_lists_boundaries(sample_dataset, sample_validation):
     r = run_audit(sample_dataset, sample_validation, AuditSettings.create("Age bands", 0.5, (30, 50)))
     text = _text(build_pdf(r))
