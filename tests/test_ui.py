@@ -5,6 +5,9 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 import config
+from components.overview import _sex_distribution_data
+from modules.validation import build_flags
+from tests.conftest import make_df
 
 
 @pytest.fixture
@@ -38,8 +41,18 @@ def test_all_three_tabs_render_without_errors(app):
 
 def test_overview_shows_real_counts(app):
     values = {m.label: m.value for m in app.metric}
-    assert values["Records"] == "1,600" and values["Columns"] == "7" and values["Data type"] == "Synthetic"
+    assert values["Records"] == "1,600" and values["Columns"] == "7" and values["Source"] == "Bundled sample"
     assert any(e.label == "Understanding the Dataset" for e in app.expander)
+
+
+def test_sex_chart_counts_observed_categories_not_fixed_labels():
+    df = make_df([
+        {"sex": "Female"}, {"sex": "F"}, {"sex": "Male"}, {"sex": "M"},
+        {"sex": "Other"}, {"sex": None},
+    ])
+    labels, values = _sex_distribution_data(build_flags(df))
+    assert labels == ["Female", "Male", "Other"]
+    assert values == [2, 2, 1]
 
 
 def test_no_results_before_first_audit(app):
@@ -92,7 +105,7 @@ def test_audit_report_limitations_match_comparison(app, comparison, expected_lim
 
     report_text = "\n".join(element.value for element in app.markdown)
     assert expected_limitation in report_text
-    assert "Group A and Group B are artificial categories, not ethnicity labels." not in report_text
+    assert "Group values are treated as the categories recorded in the dataset." not in report_text
 
 
 def test_invalid_age_boundaries_are_reported_and_block_run(app):

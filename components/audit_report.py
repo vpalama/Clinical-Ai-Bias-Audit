@@ -98,7 +98,7 @@ def render() -> None:
     st.table(defs)
     st.caption(f"Comparison column: {s.comparison_key}")
     if s.comparison_key == "group":
-        st.caption(config.ARTIFICIAL_GROUP_NOTE)
+        st.caption(config.GROUP_COMPARISON_NOTE)
     if result.age_band_definitions:
         st.caption("Age-band boundaries: " + " \u2022 ".join(result.age_band_definitions))
 

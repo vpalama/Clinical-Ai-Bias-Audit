@@ -165,7 +165,7 @@ def run_audit(
 def _limitations_for(settings: AuditSettings) -> list[str]:
     """Return limitations that describe the comparison used for this audit."""
     comparison_limitations = {
-        "group": config.ARTIFICIAL_GROUP_LIMITATION,
+        "group": config.GROUP_COMPARISON_LIMITATION,
         "sex": "Sex categories reflect the recorded values in this dataset and may not capture the full range of sex or gender identities.",
         "age": "Age bands are analytical categories defined by the selected age boundaries; people within a band may still have different clinical characteristics.",
     }

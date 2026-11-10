@@ -20,6 +20,13 @@ def _counts_table(elig, key: str) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=["Category", "Records"]).set_index("Category")
 
 
+def _sex_distribution_data(flags: pd.DataFrame) -> tuple[list[str], list[int]]:
+    """Return counts for every observed, valid sex category."""
+    counts = flags.loc[flags["sex_ok"], "sex_value"].value_counts().sort_index()
+    labels = [display_category("sex", str(value)) for value in counts.index]
+    return labels, [int(count) for count in counts.values]
+
+
 def render() -> None:
     page_title("Data Overview")
 
@@ -37,7 +44,10 @@ def render() -> None:
             st.markdown(f"\U0001F4C4 **{ds.filename}** \u2022 {origin}")
             with st.expander("Dataset Details", expanded=False):
                 st.caption(f"SHA-256: `{ds.sha256}`")
-        note("Upload a CSV with the columns: " + ", ".join(config.PREVIEW_COLUMNS) + " (patient_id and severity are optional).")
+        note(
+            "Required CSV columns: " + ", ".join(config.REQUIRED_COLUMNS)
+            + ". Optional columns: " + ", ".join(config.OPTIONAL_COLUMNS) + "."
+        )
 
     if st.session_state.load_error:
         st.error(f"Could not load the dataset: {st.session_state.load_error}")
@@ -49,7 +59,8 @@ def render() -> None:
     c1, c2, c3 = st.columns(3)
     c1.metric("Records", fmt_int(ds.n_rows))
     c2.metric("Columns", fmt_int(ds.n_cols))
-    c3.metric("Data type", config.DATASET_TYPE_LABEL)
+    source = "Bundled sample" if ds.source == "sample" else "Uploaded file"
+    c3.metric("Source", source)
 
     if not val.can_audit:
         st.error(
@@ -70,7 +81,7 @@ def render() -> None:
         if key == "age":
             st.caption("Age bands (change them on the Bias Audit tab): " + " \u2022 ".join(describe_age_bands(starts)))
         if key == "group":
-            st.caption(config.ARTIFICIAL_GROUP_NOTE)
+            st.caption(config.GROUP_COMPARISON_NOTE)
 
     with right, st.container(border=True):
         card_title("Data checks")
@@ -90,7 +101,7 @@ def render() -> None:
     with d1, st.container(border=True):
         card_title("Age Distribution")
         ages = val.flags.loc[val.flags["age_ok"], "age_value"]
-        fig = go.Figure(go.Histogram(x=ages, xbins=dict(size=5), marker_color=config.COLOR_TEAL,
+        fig = go.Figure(go.Histogram(x=ages, marker_color=config.COLOR_TEAL,
                                      hovertemplate="Age %{x}: %{y} patients<extra></extra>"))
         fig.update_layout(xaxis_title="Age", yaxis_title="Patients", bargap=0.08,
                           paper_bgcolor="white", plot_bgcolor="white", font_color=config.COLOR_NAVY,
@@ -98,9 +109,7 @@ def render() -> None:
         st.plotly_chart(fig, width="stretch", config={"displayModeBar": False}, key="age_distribution")
     with d2, st.container(border=True):
         card_title("Sex Distribution")
-        sex_counts = val.flags.loc[val.flags["sex_ok"], "sex_value"].value_counts()
-        labels = ["Female", "Male"]
-        values = [int(sex_counts.get("F", 0)), int(sex_counts.get("M", 0))]
+        labels, values = _sex_distribution_data(val.flags)
         fig = go.Figure(go.Bar(x=labels, y=values, marker_color=config.COLOR_TEAL,
                                text=values, textposition="outside",
                                hovertemplate="%{x}: %{y} patients<extra></extra>"))
@@ -134,7 +143,7 @@ def render() -> None:
     # --- F. Preview ---------------------------------------------------------------
     with st.container(border=True):
         card_title("Dataset preview")
-        cols = [c for c in config.PREVIEW_COLUMNS if c in ds.df.columns]
+        cols = list(ds.df.columns)
         colcfg = {}
         for c, fmt in (("score", "%.3f"), ("severity", "%.2f")):
             if c in cols and pd.api.types.is_numeric_dtype(ds.df[c]):
@@ -144,18 +153,16 @@ def render() -> None:
     with st.expander("Understanding the Dataset", expanded=False):
         st.table(pd.DataFrame(
             [
-                ("patient_id", "Unique ID assigned to each simulated patient."),
-                ("group", "Artificial Group A or B category for comparison; not a real ethnicity label."),
-                ("sex", "Simulated sex: F (Female) or M (Male)."),
-                ("age", "Simulated age in years."),
-                ("severity", "Numerical measure of simulated patient severity."),
-                ("label", "Simulated actual outcome: 0 = negative; 1 = positive."),
+                ("patient_id", "Optional record identifier."),
+                ("group", "Category recorded in the dataset; values are compared as provided."),
+                ("sex", "Category recorded in the dataset; F/female and M/male are treated equivalently."),
+                ("age", "Numeric age in years."),
+                ("severity", "Optional numeric measure associated with the record."),
+                ("label", "Actual binary outcome: 0 = negative; 1 = positive."),
                 ("score", "Model prediction score from 0 to 1; higher values are treated as stronger positive predictions at the selected threshold."),
             ],
             columns=["Column", "Explanation"],
         ).set_index("Column"))
-    st.markdown(f"\u2139\ufe0f *{config.ARTIFICIAL_GROUP_NOTE}*")
-
     st.button(
         "Continue to Bias Audit \u2192", type="primary", key="go_audit",
         on_click=state.go_to_tab, args=(config.TAB_AUDIT,),

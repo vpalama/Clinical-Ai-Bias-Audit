@@ -42,16 +42,22 @@ class FairnessResult:
 
 
 def compute_gap(name: str, metric: str, groups: dict[str, Metrics]) -> GapResult:
-    """Compare estimable values among groups with eligible records."""
+    """Compare values only when the metric is estimable for every group."""
     label = METRIC_LABELS[metric]
     values = {g: getattr(m, metric) for g, m in groups.items() if m.n > 0 and getattr(m, metric) is not None}
-    if len(values) < 2:
-        omitted = [
-            f"{g} ({m.reasons.get(metric, 'no eligible records').rstrip('.')})"
-            for g, m in groups.items() if m.n == 0 or getattr(m, metric) is None
-        ]
-        detail = f" Groups omitted: {'; '.join(omitted)}." if omitted else ""
-        return GapResult(name, metric, None, MIN_GROUPS_REASON + detail, included_groups=tuple(values))
+    unavailable = [
+        f"{g} ({m.reasons.get(metric, 'no eligible records' if m.n == 0 else 'metric not estimable').rstrip('.')})"
+        for g, m in groups.items() if m.n == 0 or getattr(m, metric) is None
+    ]
+    if len(groups) < 2:
+        detail = f" Not estimable for: {'; '.join(unavailable)}." if unavailable else ""
+        return GapResult(name, metric, None, MIN_GROUPS_REASON + detail)
+    if unavailable:
+        reason = (
+            f"The {label.lower()} gap requires an estimable rate for every comparison group. "
+            f"Not estimable for: {'; '.join(unavailable)}."
+        )
+        return GapResult(name, metric, None, reason)
     high_value = max(values.values())
     low_value = min(values.values())
     # For a tied result, show distinct groups when possible. This avoids

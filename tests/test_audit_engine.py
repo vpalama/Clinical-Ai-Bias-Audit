@@ -11,7 +11,7 @@ from modules.validation import validate
 from tests.conftest import make_df
 
 
-def _run(df, label="Artificial group", threshold=0.5, starts=None):
+def _run(df, label="Group", threshold=0.5, starts=None):
     raw = df.to_csv(index=False).encode()
     ds = load_csv_bytes(raw, "t.csv")
     val = validate(ds.df)
@@ -45,10 +45,18 @@ def test_sex_comparison_keeps_records_with_missing_age(small_df):
     assert r.n_eligible == 8
 
 
+def test_sex_comparison_combines_common_label_variants():
+    df = make_df([
+        {"sex": "F"}, {"sex": "female"}, {"sex": "M"}, {"sex": "Male"},
+    ])
+    _, _, result = _run(df, "Sex")
+    assert {g.display_name: g.metrics.n for g in result.groups} == {"Female": 2, "Male": 2}
+
+
 def test_group_comparison_keeps_records_with_missing_sex(small_df):
     df = small_df.copy()
     df.loc[1, "sex"] = np.nan
-    _, _, r = _run(df, "Artificial group")
+    _, _, r = _run(df, "Group")
     assert [g.metrics.n for g in r.groups] == [4, 4]
 
 
@@ -58,10 +66,10 @@ def test_age_comparison_excludes_only_missing_ages(small_df):
     _, _, r = _run(df, "Age bands")
     assert r.n_eligible == 7 and r.n_excluded == 1
     assert {g.display_name: g.metrics.n for g in r.groups} == {"Under 18": 0, "18\u201339": 2, "40\u201359": 3, "60+": 2}
-    # the empty band stays visible but is omitted from gap calculations
+    # The empty band stays visible and prevents incomplete fairness gaps.
     assert r.groups[0].metrics.sensitivity is None
-    assert r.fairness.equal_opportunity.value == pytest.approx(0.0)
-    assert r.fairness.equal_opportunity.included_groups == ("40–59", "60+")
+    assert r.fairness.equal_opportunity.value is None
+    assert "Under 18" in r.fairness.equal_opportunity.reason
 
 
 def test_custom_age_bands_are_recorded(small_df):
@@ -107,20 +115,20 @@ def test_invalid_records_are_excluded_and_counted(small_df):
 
 def test_stale_status_transitions(small_df):
     ds, val, r = _run(small_df)
-    same = AuditSettings.create("Artificial group", 0.5)
+    same = AuditSettings.create("Group", 0.5)
     assert audit_status(None, same, ds.sha256) == "none"
     assert audit_status(r, same, ds.sha256) == "current"
-    assert audit_status(r, AuditSettings.create("Artificial group", 0.51), ds.sha256) == "stale"
+    assert audit_status(r, AuditSettings.create("Group", 0.51), ds.sha256) == "stale"
     assert audit_status(r, AuditSettings.create("Sex", 0.5), ds.sha256) == "stale"
     assert audit_status(r, same, "different-file-hash") == "stale"
     assert audit_status(r, None, ds.sha256) == "invalid"
     # float noise from a slider does not make an audit stale
-    assert audit_status(r, AuditSettings.create("Artificial group", 0.5000000001), ds.sha256) == "current"
+    assert audit_status(r, AuditSettings.create("Group", 0.5000000001), ds.sha256) == "current"
 
 
 def test_age_boundaries_only_matter_for_age_audits(small_df):
-    ds, _, r = _run(small_df, "Artificial group")
-    other = AuditSettings.create("Artificial group", 0.5, (30, 50))
+    ds, _, r = _run(small_df, "Group")
+    other = AuditSettings.create("Group", 0.5, (30, 50))
     assert audit_status(r, other, ds.sha256) == "current"
     _, _, ra = _run(small_df, "Age bands")
     assert audit_status(ra, AuditSettings.create("Age bands", 0.5, (30, 50)), ds.sha256) == "stale"
@@ -128,7 +136,7 @@ def test_age_boundaries_only_matter_for_age_audits(small_df):
 
 def test_real_data_matches_independent_calculation(sample_dataset, sample_validation):
     df = sample_dataset.df
-    r = run_audit(sample_dataset, sample_validation, AuditSettings.create("Artificial group", 0.5))
+    r = run_audit(sample_dataset, sample_validation, AuditSettings.create("Group", 0.5))
     for g in r.groups:
         d = df[df["group"] == g.name]
         pred, y = d["score"] >= 0.5, d["label"] == 1
@@ -140,7 +148,7 @@ def test_real_data_matches_independent_calculation(sample_dataset, sample_valida
     assert r.fairness.equal_opportunity.value == pytest.approx(max(sens) - min(sens))
 
 
-@pytest.mark.parametrize("comparison", ["Artificial group", "Sex", "Age bands"])
+@pytest.mark.parametrize("comparison", ["Group", "Sex", "Age bands"])
 @pytest.mark.parametrize("threshold", [0.50, 0.73])
 def test_sample_modes_thresholds_and_subgroup_counts(sample_dataset, sample_validation, comparison, threshold):
     original = sample_dataset.df.copy(deep=True)
@@ -162,8 +170,9 @@ def test_sample_age_empty_and_custom_band_configuration(sample_dataset, sample_v
     default = run_audit(sample_dataset, sample_validation, AuditSettings.create("Age bands", 0.50))
     under_18 = next(g for g in default.groups if g.display_name == "Under 18")
     assert under_18.metrics.n == 0
-    assert default.fairness.equal_opportunity.included_groups
-    assert default.fairness.equal_opportunity.value == pytest.approx(0.29399, abs=0.00001)
+    assert default.fairness.equal_opportunity.included_groups == ()
+    assert default.fairness.equal_opportunity.value is None
+    assert "Under 18" in default.fairness.equal_opportunity.reason
     custom = run_audit(sample_dataset, sample_validation, AuditSettings.create("Age bands", 0.50, (20, 45, 65)))
     assert custom.age_band_definitions != default.age_band_definitions
     assert custom.n_eligible == default.n_eligible

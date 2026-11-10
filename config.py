@@ -7,17 +7,15 @@ BASE_DIR = Path(__file__).resolve().parent
 
 APP_NAME = "Clinical AI Bias Audit"
 APP_SUBTITLE = "Research prototype"
-APP_TAGLINE = "Synthetic data \u2022 Research demonstration"
+APP_TAGLINE = "Research demonstration"
 APP_VERSION = "1.0.0"
-FOOTER_TEXT = "Synthetic data only \u2022 Not for clinical decisions"
-ARTIFICIAL_GROUP_NOTE = (
-    "Group A and Group B are artificial demonstration categories, not ethnicity labels."
-)
-ARTIFICIAL_GROUP_LIMITATION = (
-    "Group A and Group B are artificial categories, not ethnicity labels."
+FOOTER_TEXT = "Research use only \u2022 Not for clinical decisions"
+GROUP_COMPARISON_NOTE = "Group values are treated as the categories recorded in the dataset."
+GROUP_COMPARISON_LIMITATION = (
+    "Group categories reflect the values recorded in this dataset and are not independently validated "
+    "as demographic identities."
 )
 REVIEW_WARNING = "Observed differences require review; they do not alone establish bias."
-DATASET_TYPE_LABEL = "Synthetic"
 
 # --- Tabs -------------------------------------------------------------------
 TAB_KEY = "main_tab"
@@ -33,9 +31,6 @@ DEFAULT_DATA_PATH = BASE_DIR / "data" / "simulated_patients.csv"
 AUTOLOAD_SAMPLE = False
 REQUIRED_COLUMNS = ["label", "score", "age", "sex", "group"]
 OPTIONAL_COLUMNS = ["patient_id", "severity"]
-PREVIEW_COLUMNS = ["patient_id", "group", "sex", "age", "severity", "label", "score"]
-EXPECTED_GROUPS = ["Group A", "Group B"]
-EXPECTED_SEX = ["F", "M"]
 NUMERIC_COLUMNS = ["age", "severity", "label", "score"]
 MISSING_TOKENS = {"", "na", "n/a", "nan", "null", "none"}
 
@@ -48,7 +43,7 @@ DEFAULT_THRESHOLD = 0.50
 THRESHOLD_STEP = 0.01
 THRESHOLD_DECIMALS = 2  # threshold is rounded to this many places before use
 COMPARISONS = {
-    "Artificial group": "group",
+    "Group": "group",
     "Sex": "sex",
     "Age bands": "age",
 }

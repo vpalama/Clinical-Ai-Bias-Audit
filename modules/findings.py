@@ -39,7 +39,7 @@ def build_findings(
 ) -> list[str]:
     """Return three dynamically generated findings sections."""
     summary = (
-        f"{fmt_int(n_loaded)} synthetic records, {comparison_label}, threshold "
+        f"{fmt_int(n_loaded)} records, {comparison_label}, threshold "
         f"{fmt_threshold(threshold)} (positive when score \u2265 threshold); "
         f"{fmt_int(n_eligible)} eligible, {fmt_int(n_excluded)} excluded."
     )

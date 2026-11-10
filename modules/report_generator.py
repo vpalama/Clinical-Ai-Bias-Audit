@@ -30,7 +30,7 @@ BORDER = colors.HexColor(config.COLOR_BORDER)
 MUTED = colors.HexColor(config.COLOR_MUTED)
 
 # Bump when report content or layout changes so cached PDFs are refreshed.
-PDF_LAYOUT_VERSION = 3
+PDF_LAYOUT_VERSION = 4
 
 _FONTS_READY = False
 
@@ -140,8 +140,8 @@ def build_pdf(result: AuditResult) -> bytes:
         Spacer(1, 8),
     ]
     banner = Table(
-        [[_p("SYNTHETIC DATA ONLY. This report is a research demonstration. It is not a clinical "
-             "tool, not a diagnosis, not a validated fairness assessment, and makes no HIPAA, FDA "
+        [[_p("RESEARCH DEMONSTRATION. This report is not a clinical tool, not a diagnosis, "
+             "not a validated fairness assessment, and makes no HIPAA, FDA "
              "or other regulatory compliance claim.", st["warn"])]],
         colWidths=[width],
     )
@@ -209,7 +209,7 @@ def build_pdf(result: AuditResult) -> bytes:
         rows.append([g.display_name, fmt_int(g.n_loaded), fmt_int(g.metrics.n)])
     story.append(_table(rows, [2.6 * inch, 2.0 * inch, width - 4.6 * inch], st))
     if s.comparison_key == "group":
-        story += [Spacer(1, 4), _p(config.ARTIFICIAL_GROUP_NOTE, st["body"])]
+        story += [Spacer(1, 4), _p(config.GROUP_COMPARISON_NOTE, st["body"])]
     if result.age_band_definitions:
         story += [Spacer(1, 4), _p("Age-band boundaries (non-overlapping, lower bound inclusive):", st["body"])]
         story += [Paragraph(escape(d), st["bullet"], bulletText="\u2022") for d in result.age_band_definitions]

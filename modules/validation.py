@@ -76,7 +76,13 @@ def build_flags(df: pd.DataFrame) -> pd.DataFrame:
     for name in ("sex", "group"):
         series = col(name)
         miss = _is_missing(series)
-        text = series.astype("string").str.strip().astype(object)
+        text = series.astype("string").str.strip()
+        if name == "sex":
+            aliases = text.str.casefold().map(
+                {"f": "Female", "female": "Female", "m": "Male", "male": "Male"}
+            )
+            text = aliases.fillna(text)
+        text = text.astype(object)
         flags[f"{name}_missing"] = miss
         flags[f"{name}_ok"] = ~miss
         flags[f"{name}_value"] = text.where(~miss, None)
@@ -86,11 +92,6 @@ def build_flags(df: pd.DataFrame) -> pd.DataFrame:
 
 def _count(flags: pd.DataFrame, column: str) -> int:
     return int(flags[column].sum())
-
-
-def _unexpected(values: pd.Series, expected: list[str]) -> list[str]:
-    seen = [str(v) for v in values.dropna().unique()]
-    return sorted(v for v in seen if v not in expected)
 
 
 def validate(df: pd.DataFrame) -> ValidationReport:
@@ -212,29 +213,6 @@ def validate(df: pd.DataFrame) -> ValidationReport:
             issues.append(ValidationIssue("success", "No duplicate patient IDs."))
     else:
         counts["duplicate_ids"] = None
-
-    if present("group"):
-        odd = _unexpected(flags["group_value"], config.EXPECTED_GROUPS)
-        if odd:
-            issues.append(
-                ValidationIssue(
-                    "warning",
-                    "Unexpected group value(s): " + ", ".join(odd[:5])
-                    + ". They are analysed as their own groups.",
-                    len(odd),
-                )
-            )
-    if present("sex"):
-        odd = _unexpected(flags["sex_value"], config.EXPECTED_SEX)
-        if odd:
-            issues.append(
-                ValidationIssue(
-                    "warning",
-                    "Unexpected sex value(s): " + ", ".join(odd[:5])
-                    + ". They are analysed as their own groups.",
-                    len(odd),
-                )
-            )
 
     for name in config.NUMERIC_COLUMNS:
         if present(name) and not pd.api.types.is_numeric_dtype(df[name]):

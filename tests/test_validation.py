@@ -58,12 +58,21 @@ def test_age_problems_are_separate():
     assert c["nonnumeric_age"] == 1 and c["invalid_age"] == 2 and c["missing_age"] == 1
 
 
-def test_duplicate_ids_and_unexpected_categories():
+def test_duplicate_ids_and_arbitrary_categories():
     df = make_df([{"patient_id": "X", "group": "Group C", "sex": "X"}, {"patient_id": "X"}])
     rep = validate(df)
     assert rep.counts["duplicate_ids"] == 2
     msgs = " ".join(i.message for i in rep.warnings)
-    assert "Group C" in msgs and "Unexpected sex" in msgs
+    assert "share a patient ID" in msgs
+    assert "Unexpected" not in msgs
+
+
+def test_common_sex_labels_are_combined_but_other_categories_are_preserved():
+    df = make_df([
+        {"sex": "F"}, {"sex": "female"}, {"sex": " Male "}, {"sex": "M"}, {"sex": "Other"},
+    ])
+    flags = validate(df).flags
+    assert flags["sex_value"].tolist() == ["Female", "Female", "Male", "Male", "Other"]
 
 
 def test_validation_does_not_modify_original():

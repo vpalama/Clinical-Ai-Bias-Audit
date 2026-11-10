@@ -54,6 +54,33 @@ def test_missing_metric_makes_gap_not_estimable_not_zero():
     assert r.fpr_gap.value == pytest.approx(0.2)
 
 
+def test_gap_is_not_calculated_from_partial_set_when_another_group_is_unestimable():
+    reasons = {"sensitivity": "No actual positive cases in this group (TP + FN = 0)."}
+    r = compute_fairness({
+        "A": M(0.8, 0.1, 0.5),
+        "B": M(0.4, 0.3, 0.4),
+        "C": M(None, 0.2, 0.3, reasons=reasons),
+    })
+    assert r.equal_opportunity.value is None
+    assert r.equal_opportunity.included_groups == ()
+    assert "C" in r.equal_opportunity.reason
+    assert "every comparison group" in r.equal_opportunity.reason
+    assert r.fpr_gap.value == pytest.approx(0.2)
+    assert r.equalized_odds.value is None
+
+
+def test_empty_group_makes_gap_not_estimable():
+    r = compute_fairness({
+        "A": M(0.8, 0.1, 0.5),
+        "B": M(0.4, 0.3, 0.4),
+        "C": M(None, None, None, n=0),
+    })
+    assert r.demographic_parity.value is None
+    assert r.equal_opportunity.value is None
+    assert r.fpr_gap.value is None
+    assert "C" in r.demographic_parity.reason
+
+
 def test_single_group_cannot_produce_gap():
     r = compute_fairness({"A": M(0.8, 0.1, 0.5)})
     for gap in (r.demographic_parity, r.equal_opportunity, r.fpr_gap, r.equalized_odds):

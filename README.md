@@ -2,7 +2,7 @@
 
 A Streamlit research prototype for exploring how binary prediction scores perform across demographic groups. It validates an uploaded patient-style CSV, calculates overall and subgroup metrics, compares fairness gaps, displays charts and findings, and creates a downloadable PDF report for the completed audit.
 
-> **Research demonstration only.** The bundled example data is synthetic. This application is not a clinical tool, does not provide diagnoses, and is not a validated fairness assessment. Results are not clinical evidence and make no HIPAA, FDA, or other regulatory compliance claim.
+> **Research demonstration only.** The bundled example data is synthetic; uploaded files are analyzed as provided. This application is not a clinical tool, does not provide diagnoses, and is not a validated fairness assessment. Results are not clinical evidence and make no HIPAA, FDA, or other regulatory compliance claim.
 
 ## What the application does
 
@@ -23,8 +23,8 @@ Required columns:
 | `label` | Actual outcome, numeric `0` or `1` |
 | `score` | Prediction score from `0` to `1` |
 | `age` | Numeric age from `0` to `120` |
-| `sex` | A non-empty category such as `F` or `M` |
-| `group` | A non-empty category; the sample uses `Group A` and `Group B` |
+| `sex` | A non-empty category. `F`/`female` and `M`/`male` are combined; other categories are retained as recorded. |
+| `group` | Any non-empty category; group labels are discovered from the uploaded data. |
 
 Optional columns are `patient_id` and `severity`. The app reports missing or invalid values and excludes records only from analyses that require the affected value. For example, a missing age does not by itself exclude a record from a sex comparison.
 
@@ -36,7 +36,8 @@ Optional columns are `patient_id` and `severity`. The app reports missing or inv
 - Equal opportunity gap is the difference between the highest and lowest group sensitivities.
 - Equalized odds gap is the larger of the sensitivity gap and false-positive-rate gap.
 - Fairness gaps are reported in percentage points (pp), not percent change.
-- Group A and Group B are artificial demonstration categories; they are not ethnicity labels.
+- A gap is reported only when its rate is estimable for every comparison group; missing group rates are not silently omitted.
+- Group comparisons use the category values recorded in the uploaded data; the application does not assign demographic meaning to them.
 
 These measures describe different aspects of performance. A gap by itself does not establish bias or fairness.
 
