@@ -15,7 +15,7 @@ from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import (
-    Image, KeepTogether, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle,
+    Image, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle,
 )
 
 import config
@@ -30,7 +30,7 @@ BORDER = colors.HexColor(config.COLOR_BORDER)
 MUTED = colors.HexColor(config.COLOR_MUTED)
 
 # Bump when report content or layout changes so cached PDFs are refreshed.
-PDF_LAYOUT_VERSION = 4
+PDF_LAYOUT_VERSION = 5
 
 _FONTS_READY = False
 
@@ -55,15 +55,15 @@ def _styles() -> dict[str, ParagraphStyle]:
         "title": ParagraphStyle("title", fontSize=20, leading=25, fontName="DV-Bold", textColor=NAVY),
         "subtitle": ParagraphStyle("subtitle", fontSize=10, leading=14, fontName="DV", textColor=MUTED),
         "h1": ParagraphStyle("h1", fontSize=12.5, leading=16, fontName="DV-Bold", textColor=NAVY,
-                             spaceBefore=9, spaceAfter=3, keepWithNext=1),
-        "body": ParagraphStyle("body", fontSize=9, leading=13, spaceAfter=3, **base),
+                             spaceBefore=5, spaceAfter=2, keepWithNext=1),
+        "body": ParagraphStyle("body", fontSize=9, leading=12, spaceAfter=1, **base),
         "small": ParagraphStyle("small", fontSize=7.5, leading=10, **base),
         "cell": ParagraphStyle("cell", fontSize=8, leading=10.5, **base),
         "cellb": ParagraphStyle("cellb", fontSize=8, leading=10.5, fontName="DV-Bold", textColor=NAVY),
         "head": ParagraphStyle("head", fontSize=7.8, leading=10, fontName="DV-Bold", textColor=colors.white),
         "mono": ParagraphStyle("mono", fontSize=6.8, leading=9, fontName="DV-Mono", textColor=NAVY),
-        "bullet": ParagraphStyle("bullet", fontSize=9, leading=13, leftIndent=12, bulletIndent=2,
-                                 spaceAfter=3, **base),
+        "bullet": ParagraphStyle("bullet", fontSize=9, leading=12, leftIndent=12, bulletIndent=2,
+                                 spaceAfter=1, **base),
         "warn": ParagraphStyle("warn", fontSize=8.5, leading=12, fontName="DV-Bold",
                                textColor=colors.HexColor(config.COLOR_WARNING_TEXT)),
     }
@@ -92,8 +92,8 @@ def _table(rows: list[list], widths: list[float], st: dict, header: bool = True)
     style = [
         ("GRID", (0, 0), (-1, -1), 0.4, BORDER),
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("TOPPADDING", (0, 0), (-1, -1), 3),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+        ("TOPPADDING", (0, 0), (-1, -1), 2),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
         ("LEFTPADDING", (0, 0), (-1, -1), 5),
         ("RIGHTPADDING", (0, 0), (-1, -1), 5),
     ]
@@ -137,7 +137,7 @@ def build_pdf(result: AuditResult) -> bytes:
     story += [
         _p("Clinical AI Bias Audit \u2014 Audit Report", st["title"]),
         _p("Research prototype \u2022 " + config.APP_TAGLINE, st["subtitle"]),
-        Spacer(1, 8),
+        Spacer(1, 5),
     ]
     banner = Table(
         [[_p("RESEARCH DEMONSTRATION. This report is not a clinical tool, not a diagnosis, "
@@ -209,9 +209,9 @@ def build_pdf(result: AuditResult) -> bytes:
         rows.append([g.display_name, fmt_int(g.n_loaded), fmt_int(g.metrics.n)])
     story.append(_table(rows, [2.6 * inch, 2.0 * inch, width - 4.6 * inch], st))
     if s.comparison_key == "group":
-        story += [Spacer(1, 4), _p(config.GROUP_COMPARISON_NOTE, st["body"])]
+        story.append(_p(config.GROUP_COMPARISON_NOTE, st["small"]))
     if result.age_band_definitions:
-        story += [Spacer(1, 4), _p("Age-band boundaries (non-overlapping, lower bound inclusive):", st["body"])]
+        story.append(_p("Age-band boundaries (non-overlapping, lower bound inclusive):", st["body"]))
         story += [Paragraph(escape(d), st["bullet"], bulletText="\u2022") for d in result.age_band_definitions]
 
     story.append(_p("Record exclusions", st["h1"]))
@@ -239,11 +239,11 @@ def build_pdf(result: AuditResult) -> bytes:
                        fmt_pct(m.precision), fmt_pct(m.f1)])
     story.append(_table(rows_a, [1.35 * inch, .55 * inch, .72 * inch, .72 * inch,
                                  .9 * inch, .9 * inch, width - 5.14 * inch], st))
-    story.append(Spacer(1, 4))
+    story.append(Spacer(1, 2))
     story.append(_table(rows_b, [1.35 * inch, .9 * inch, .9 * inch, 1.15 * inch,
                                  1.1 * inch, width - 5.4 * inch], st))
-    story += [Spacer(1, 3), _p("N is the number of eligible records used for the group's calculations. "
-                               "FPR = false-positive rate; FNR = false-negative rate.", st["small"])]
+    story.append(_p("N is the number of eligible records used for the group's calculations. "
+                    "FPR = false-positive rate; FNR = false-negative rate.", st["small"]))
 
     # Classification counts directly follow the subgroup results.
     story.append(_p("Subgroup classification errors", st["h1"]))
@@ -271,18 +271,17 @@ def build_pdf(result: AuditResult) -> bytes:
                  "Larger of the sensitivity gap and the false-positive-rate gap"
                  + (f" (set by the {fr.equalized_odds_driver})." if fr.equalized_odds_driver not in (None, "tie") else ".")])
     story.append(_table(rows, [1.8 * inch, 1.0 * inch, width - 2.8 * inch], st))
-    story += [Spacer(1, 3), _p("pp = percentage points (a difference between two percentages), not percent change.", st["small"])]
+    story.append(_p("pp = percentage points (a difference between two percentages), not percent change.", st["small"]))
 
     # 15. Charts
-    story.append(PageBreak())
     chart_items = iter(CHART_METRICS.items())
     first_metric, first_title = next(chart_items)
     first_chart = _chart(metric_chart_png(result.groups, first_metric, first_title), width * 0.84)
     story.append(KeepTogether([_p("Charts", st["h1"]), first_chart]))
-    story.append(Spacer(1, 3))
+    story.append(Spacer(1, 2))
     for metric, title in chart_items:
         png = metric_chart_png(result.groups, metric, title)
-        story += [KeepTogether([_chart(png, width * 0.84)]), Spacer(1, 3)]
+        story += [KeepTogether([_chart(png, width * 0.84)]), Spacer(1, 2)]
 
     # 16. Findings
     story.append(KeepTogether([_p("Findings summary", st["h1"])] + [_finding_p(t, st["body"]) for t in result.findings]))
@@ -292,10 +291,10 @@ def build_pdf(result: AuditResult) -> bytes:
     story.append(_p("Metric definitions", st["h1"]))
     story.append(_table([["Metric", "Definition"]] + [[a, b] for a, b in config.METRIC_DEFINITIONS],
                         [1.9 * inch, width - 1.9 * inch], st))
-    story.append(Spacer(1, 6))
+    story.append(Spacer(1, 3))
     story.append(_table([["Fairness metric", "What it measures"]] + [[a, b] for a, b in config.FAIRNESS_DEFINITIONS],
                         [1.9 * inch, width - 1.9 * inch], st))
-    story += [Spacer(1, 4), _p(config.FAIRNESS_CAVEAT, st["body"])]
+    story.append(_p(config.FAIRNESS_CAVEAT, st["body"]))
 
     # 18. Data-quality warnings
     story.append(_p("Data-quality warnings", st["h1"]))

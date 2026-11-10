@@ -44,10 +44,7 @@ def render() -> None:
             st.markdown(f"\U0001F4C4 **{ds.filename}** \u2022 {origin}")
             with st.expander("Dataset Details", expanded=False):
                 st.caption(f"SHA-256: `{ds.sha256}`")
-        note(
-            "Required CSV columns: " + ", ".join(config.REQUIRED_COLUMNS)
-            + ". Optional columns: " + ", ".join(config.OPTIONAL_COLUMNS) + "."
-        )
+        note("Upload a CSV with the columns: " + ", ".join(config.PREVIEW_COLUMNS) + " (patient_id and severity are optional).")
 
     if st.session_state.load_error:
         st.error(f"Could not load the dataset: {st.session_state.load_error}")

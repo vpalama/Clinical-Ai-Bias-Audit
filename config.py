@@ -31,6 +31,7 @@ DEFAULT_DATA_PATH = BASE_DIR / "data" / "simulated_patients.csv"
 AUTOLOAD_SAMPLE = False
 REQUIRED_COLUMNS = ["label", "score", "age", "sex", "group"]
 OPTIONAL_COLUMNS = ["patient_id", "severity"]
+PREVIEW_COLUMNS = ["patient_id", "group", "sex", "age", "severity", "label", "score"]
 NUMERIC_COLUMNS = ["age", "severity", "label", "score"]
 MISSING_TOKENS = {"", "na", "n/a", "nan", "null", "none"}
 
@@ -43,7 +44,7 @@ DEFAULT_THRESHOLD = 0.50
 THRESHOLD_STEP = 0.01
 THRESHOLD_DECIMALS = 2  # threshold is rounded to this many places before use
 COMPARISONS = {
-    "Group": "group",
+    "Artificial group": "group",
     "Sex": "sex",
     "Age bands": "age",
 }

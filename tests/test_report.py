@@ -26,7 +26,7 @@ def _norm(s: str) -> str:
 
 @pytest.fixture(scope="module")
 def result(sample_dataset, sample_validation):
-    return run_audit(sample_dataset, sample_validation, AuditSettings.create("Group", 0.5))
+    return run_audit(sample_dataset, sample_validation, AuditSettings.create("Artificial group", 0.5))
 
 
 def test_pdf_opens_and_has_charts(result):
@@ -37,12 +37,20 @@ def test_pdf_opens_and_has_charts(result):
     assert sum(len(p.images) for p in reader.pages) >= 3  # three chart images
 
 
+def test_group_note_stays_with_its_section(result):
+    reader = PdfReader(io.BytesIO(build_pdf(result)))
+    pages = [page.extract_text() or "" for page in reader.pages]
+    section_page = next(i for i, text in enumerate(pages) if "Group definitions" in text)
+    note_page = next(i for i, text in enumerate(pages) if "Group values are treated" in text)
+    assert section_page == note_page
+
+
 def test_pdf_contains_all_required_metadata(result):
     text = _text(build_pdf(result))
     flat = _norm(text)
     assert result.dataset_sha256 in flat
     for needle in ("simulated_patients.csv", "Research demonstration", result.app_version, result.analysed_at,
-                   "Group", "0.50", "Group A", "Group B", "Group values are treated as the categories",
+                   "Artificial group", "0.50", "Group A", "Group B", "Group values are treated as the categories",
                    "Records loaded", "Records analysed", "Unique excluded", "Overall performance",
                    "Subgroup performance", "Demographic parity gap", "Equal opportunity gap",
                    "Equalized odds gap", "Findings summary", "Metric definitions",
@@ -101,6 +109,6 @@ def test_pdf_handles_not_estimable_groups():
     df = pd.DataFrame({"patient_id": ["a", "b"], "group": ["Group A", "Group B"], "sex": ["F", "M"],
                        "age": [30, 40], "severity": [0, 0], "label": [0, 0], "score": [0.2, 0.9]})
     ds = load_csv_bytes(df.to_csv(index=False).encode(), "tiny.csv")
-    r = run_audit(ds, validate(ds.df), AuditSettings.create("Group", 0.5))
+    r = run_audit(ds, validate(ds.df), AuditSettings.create("Artificial group", 0.5))
     text = _text(build_pdf(r))
     assert "Not estimable" in text
