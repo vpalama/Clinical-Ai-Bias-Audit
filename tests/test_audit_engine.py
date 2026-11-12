@@ -11,7 +11,7 @@ from modules.validation import validate
 from tests.conftest import make_df
 
 
-def _run(df, label="Artificial group", threshold=0.5, starts=None):
+def _run(df, label="Group", threshold=0.5, starts=None):
     raw = df.to_csv(index=False).encode()
     ds = load_csv_bytes(raw, "t.csv")
     val = validate(ds.df)
@@ -56,7 +56,7 @@ def test_sex_comparison_combines_common_label_variants():
 def test_group_comparison_keeps_records_with_missing_sex(small_df):
     df = small_df.copy()
     df.loc[1, "sex"] = np.nan
-    _, _, r = _run(df, "Artificial group")
+    _, _, r = _run(df, "Group")
     assert [g.metrics.n for g in r.groups] == [4, 4]
 
 
@@ -115,20 +115,20 @@ def test_invalid_records_are_excluded_and_counted(small_df):
 
 def test_stale_status_transitions(small_df):
     ds, val, r = _run(small_df)
-    same = AuditSettings.create("Artificial group", 0.5)
+    same = AuditSettings.create("Group", 0.5)
     assert audit_status(None, same, ds.sha256) == "none"
     assert audit_status(r, same, ds.sha256) == "current"
-    assert audit_status(r, AuditSettings.create("Artificial group", 0.51), ds.sha256) == "stale"
+    assert audit_status(r, AuditSettings.create("Group", 0.51), ds.sha256) == "stale"
     assert audit_status(r, AuditSettings.create("Sex", 0.5), ds.sha256) == "stale"
     assert audit_status(r, same, "different-file-hash") == "stale"
     assert audit_status(r, None, ds.sha256) == "invalid"
     # float noise from a slider does not make an audit stale
-    assert audit_status(r, AuditSettings.create("Artificial group", 0.5000000001), ds.sha256) == "current"
+    assert audit_status(r, AuditSettings.create("Group", 0.5000000001), ds.sha256) == "current"
 
 
 def test_age_boundaries_only_matter_for_age_audits(small_df):
-    ds, _, r = _run(small_df, "Artificial group")
-    other = AuditSettings.create("Artificial group", 0.5, (30, 50))
+    ds, _, r = _run(small_df, "Group")
+    other = AuditSettings.create("Group", 0.5, (30, 50))
     assert audit_status(r, other, ds.sha256) == "current"
     _, _, ra = _run(small_df, "Age bands")
     assert audit_status(ra, AuditSettings.create("Age bands", 0.5, (30, 50)), ds.sha256) == "stale"
@@ -136,7 +136,7 @@ def test_age_boundaries_only_matter_for_age_audits(small_df):
 
 def test_real_data_matches_independent_calculation(sample_dataset, sample_validation):
     df = sample_dataset.df
-    r = run_audit(sample_dataset, sample_validation, AuditSettings.create("Artificial group", 0.5))
+    r = run_audit(sample_dataset, sample_validation, AuditSettings.create("Group", 0.5))
     for g in r.groups:
         d = df[df["group"] == g.name]
         pred, y = d["score"] >= 0.5, d["label"] == 1
@@ -148,7 +148,7 @@ def test_real_data_matches_independent_calculation(sample_dataset, sample_valida
     assert r.fairness.equal_opportunity.value == pytest.approx(max(sens) - min(sens))
 
 
-@pytest.mark.parametrize("comparison", ["Artificial group", "Sex", "Age bands"])
+@pytest.mark.parametrize("comparison", ["Group", "Sex", "Age bands"])
 @pytest.mark.parametrize("threshold", [0.50, 0.73])
 def test_sample_modes_thresholds_and_subgroup_counts(sample_dataset, sample_validation, comparison, threshold):
     original = sample_dataset.df.copy(deep=True)

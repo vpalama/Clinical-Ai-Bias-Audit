@@ -37,7 +37,7 @@ def _labels(at):
 def test_all_three_tabs_render_without_errors(app):
     assert not app.exception
     assert [t.label for t in app.tabs] == config.TAB_LABELS
-    assert app.selectbox(key="ctl_comparison").options == ["Artificial group", "Sex", "Age bands"]
+    assert app.selectbox(key="ctl_comparison").options == ["Group", "Sex", "Age bands"]
     assert any(
         "Upload a CSV with the columns: patient_id, group, sex, age, severity, label, score"
         in element.value

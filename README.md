@@ -9,7 +9,7 @@ A Streamlit research prototype for exploring how binary prediction scores perfor
 The app has three tabs:
 
 1. **Data Overview** — upload a CSV, inspect its columns and records, see validation and data-quality checks, and review how many records are eligible for a selected comparison.
-2. **Bias Audit** — select a comparison (artificial group, sex, or age bands), set a prediction threshold, and run the audit. The app shows overall performance, subgroup metrics, classification counts, fairness gaps, charts, and findings. Changing settings makes the previous results stale until the audit is run again.
+2. **Bias Audit** — select a comparison (group, sex, or age bands), set a prediction threshold, and run the audit. The app shows overall performance, subgroup metrics, classification counts, fairness gaps, charts, and findings. Changing settings makes the previous results stale until the audit is run again.
 3. **Audit Report** — review the latest completed audit and download its PDF report, including the audit ID and dataset SHA-256 fingerprint.
 
 The app starts with no dataset loaded. Upload the included `data/simulated_patients.csv` to try the synthetic example.

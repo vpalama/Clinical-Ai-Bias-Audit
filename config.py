@@ -44,7 +44,7 @@ DEFAULT_THRESHOLD = 0.50
 THRESHOLD_STEP = 0.01
 THRESHOLD_DECIMALS = 2  # threshold is rounded to this many places before use
 COMPARISONS = {
-    "Artificial group": "group",
+    "Group": "group",
     "Sex": "sex",
     "Age bands": "age",
 }
